@@ -140,7 +140,7 @@ function renderPlayerStats(){
  $('career-correct').textContent=correctTotal;
  $('career-best').textContent=Number(data.best_score)||0;
  $('career-streak').textContent=Number(data.best_streak)||0;
- ['classic','sweep','time'].forEach(v=>{$('pb-'+v).textContent=Number(records['endless_'+v+'_rookie']?.best)||0;});
+ ['classic','sweep','time'].forEach(v=>{$('pb-'+v).textContent=Math.max(Number(records['endless_'+v+'_rookie']?.best)||0,Number(records['endless_'+v+'_allstar']?.best)||0);});
  $('stats-source').textContent=signedInUser&&accountStats?'Career stats from your Schrift Score account. Mode personal bests are saved on this device.':'Guest career stats and mode personal bests are saved on this device.';
 }
 function updateStats(){
