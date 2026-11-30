@@ -400,7 +400,8 @@ function selectEndlessVariation(variation){
  $('start-variation').textContent='START '+({classic:'CLASSIC RUN',sweep:'STAT SWEEP',time:'TIME ATTACK'})[variation]+' →';
 }
 document.querySelectorAll('[data-variation]').forEach(button=>button.addEventListener('click',()=>selectEndlessVariation(button.dataset.variation)));
-$('start-variation').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message||'Could not start this game mode. Please try again.'));\n$('daily-button').onclick=()=>{if(hasPlayedDaily())showDailyLocked();else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
+$('start-variation').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message||'Could not start this game mode. Please try again.'));
+$('daily-button').onclick=()=>{if(hasPlayedDaily())showDailyLocked();else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
 $('locked-endless').onclick=()=>{$('daily-locked').classList.add('hidden');$('endless-variation-wrap').scrollIntoView({behavior:'smooth',block:'center'})};
 selectEndlessVariation('classic');renderPlayerStats();$('share').onclick=shareResult;$('retry').onclick=loadPlayers;
 loadPlayers();
