@@ -175,7 +175,7 @@ function buildEndless(){
   candidates.sort((x,y)=>x.ease-y.ease);
   // Rookie starts with clearer gaps; All-Star starts close. Both tighten over time.
   const progress=i/99;
-  const easyPercentile=difficulty==='rookie'?0.92-progress*0.48:0.62-progress*0.48;
+  const easyPercentile=difficulty==='rookie'?0.12+progress*0.58:0.52+progress*0.45;
   const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
   const pick=candidates[index];
   roundCategories.push(...cats);out.push(pick.a,pick.b);
@@ -270,7 +270,7 @@ function choose(choice){
  if(won){score+=points;correct++;streak++;bestStreak=Math.max(bestStreak,streak)}else{streak=0}
  history.push({a:currentA.name,b:currentB.name,choice,won,category,points});
  $('value-a').textContent=mode==='endless'&&endlessVariation==='sweep'?winsA+'/'+sweepCats.length:formatted(currentA);$('value-b').textContent=mode==='endless'&&endlessVariation==='sweep'?winsB+'/'+sweepCats.length:formatted(currentB);
- if(mode==='endless'&&endlessVariation==='sweep'){['a','b'].forEach(side=>{$('stats-'+side).innerHTML=sweepCats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">'+Number((side==='a'?currentA:currentB)[k]).toFixed(CATEGORIES[k].digits)+'</div></div>').join('')})}$('value-a').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('value-b').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('label-a').textContent=CATEGORIES[category].label;$('label-b').textContent=CATEGORIES[category].label;
+ if(mode==='endless'&&endlessVariation==='sweep'){['a','b'].forEach(side=>{$('stats-'+side).innerHTML=sweepCats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">'+Number((side==='a'?currentA:currentB)[k]).toFixed(CATEGORIES[k].digits)+'</div></div>').join('')})}$('value-a').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('value-b').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('label-a').textContent=mode==='endless'&&endlessVariation==='sweep'?'MATCHUPS':CATEGORIES[category].label;$('label-b').textContent=mode==='endless'&&endlessVariation==='sweep'?'MATCHUPS':CATEGORIES[category].label;
  $('card-'+(actual==='tie'?'a':actual)).classList.add('correct');$('card-'+choice).classList.add(won?'correct':'wrong');
  $('feedback-title').textContent=won?'THAT’S RIGHT! 🔥':'NOT THIS TIME';
  $('feedback-title').className='font-black text-xl '+(won?'text-emerald-300':'text-rose-400');
