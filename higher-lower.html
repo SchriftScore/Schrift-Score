@@ -100,7 +100,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
 <script>
 const $=id=>document.getElementById(id);
 const STORE='schriftPlayerBattle.v2';
-const CATEGORIES={total:{label:'SCHRIFT SCORE',question:'Who has the higher Schrift Score?',digits:2},ppg:{label:'POINTS PER GAME',question:'Who scores more points per game?',digits:1},rpg:{label:'REBOUNDS PER GAME',question:'Who grabs more rebounds per game?',digits:1},apg:{label:'ASSISTS PER GAME',question:'Who averages more assists per game?',digits:1},spg:{label:'STEALS PER GAME',question:'Who averages more steals per game?',digits:1},bpg:{label:'BLOCKS PER GAME',question:'Who averages more blocks per game?',digits:1},gp:{label:'GAMES PLAYED',question:'Who has played more games?',digits:0}};
+const CATEGORIES={total:{label:'SCHRIFT SCORE',question:'Who has the higher Schrift Score?',digits:2},ppg:{label:'POINTS PER GAME',question:'Who scores more points per game?',digits:1},rpg:{label:'REBOUNDS PER GAME',question:'Who grabs more rebounds per game?',digits:1},apg:{label:'ASSISTS PER GAME',question:'Who averages more assists per game?',digits:1},spg:{label:'STEALS PER GAME',question:'Who averages more steals per game?',digits:1},bpg:{label:'BLOCKS PER GAME',question:'Who averages more blocks per game?',digits:1}};
 let players=[],mode='daily',endlessVariation='classic',category='total',difficulty='rookie',sequence=[],roundCategories=[],round=0,score=0,correct=0,streak=0,bestStreak=0,lives=3,answered=false,currentA=null,currentB=null,timer=60,timerId=null,advanceTimer=null,finished=false,history=[],signedInUser=null,accountStats=null,accountDailyRun=null;
 let records={};
 try{records=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){records={}}
@@ -144,14 +144,15 @@ function renderRound(){
  if(mode==='endless'&&endlessVariation==='sweep'){const cats=roundCategories.slice(round*5,round*5+5);['a','b'].forEach(side=>{$('stats-'+side).innerHTML=cats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">???</div></div>').join('')})}
  $('continue').textContent='NEXT MATCHUP →';$('card-a').disabled=false;$('card-b').disabled=false;updateStats();
 }
-const DAILY_CATEGORIES=['total','ppg','rpg','apg','spg','bpg','gp'];
+const DAILY_CATEGORIES=['total','ppg','rpg','apg','spg','bpg'];
+const SWEEP_CATEGORIES=['ppg','rpg','apg','spg','bpg'];
 function dailyCategory(){return DAILY_CATEGORIES[hash('SCHRIFT-SCORE-DAILY-CATEGORY|'+todayKey())%DAILY_CATEGORIES.length]}
 function buildEndless(){
  const seed=Date.now(),pool=shuffle(players,hash('SS-ENDLESS-POOL|'+todayKey()+'|'+seed));
  const out=[];roundCategories=[];
  for(let i=0;i<100;i++){
   const cats=endlessVariation==='sweep'
-   ?shuffle(DAILY_CATEGORIES,hash('SS-SWEEP-CATS|'+todayKey()+'|'+seed+'|'+i)).slice(0,5)
+   ?SWEEP_CATEGORIES.slice()
    :[shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed))[i%DAILY_CATEGORIES.length]];
   const a=pool[(i*2)%pool.length];let b=pool[(i*2+1)%pool.length],offset=2;
   const validPair=player=>{
