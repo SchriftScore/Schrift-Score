@@ -150,21 +150,35 @@ function dailyCategory(){return DAILY_CATEGORIES[hash('SCHRIFT-SCORE-DAILY-CATEG
 function buildEndless(){
  const seed=Date.now(),pool=shuffle(players,hash('SS-ENDLESS-POOL|'+todayKey()+'|'+seed));
  const out=[];roundCategories=[];
+ const classicCategories=shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed));
  for(let i=0;i<100;i++){
-  const cats=endlessVariation==='sweep'
-   ?SWEEP_CATEGORIES.slice()
-   :[shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed))[i%DAILY_CATEGORIES.length]];
-  const a=pool[(i*2)%pool.length];let b=pool[(i*2+1)%pool.length],offset=2;
-  const validPair=player=>{
-   const winsA=cats.filter(k=>Number(a[k])>Number(player[k])+0.000001).length;
-   const winsB=cats.filter(k=>Number(player[k])>Number(a[k])+0.000001).length;
-   return endlessVariation==='sweep'
-    ?winsA!==winsB
-    :Math.abs(Number(a[cats[0]])-Number(player[cats[0]]))>0.000001;
-  };
-  while(!validPair(b)&&offset<pool.length){b=pool[(i*2+offset)%pool.length];offset++}
-  if(!validPair(b))throw new Error('Could not build a decisive matchup.');
-  roundCategories.push(...cats);out.push(a,b);
+  const cats=endlessVariation==='sweep'?SWEEP_CATEGORIES.slice():[classicCategories[i%classicCategories.length]];
+  const candidates=[],seen=new Set();
+  // Sample decisive matchups and rank them by how difficult they are.
+  for(let attempt=0;attempt<650;attempt++){
+   const ai=(Math.imul(i+1,37)+attempt*17+Math.floor(Math.random()*pool.length))%pool.length;
+   let bi=(ai+1+Math.floor(Math.random()*(pool.length-1)))%pool.length;
+   const a=pool[ai],b=pool[bi],pairKey=[a.name,b.name].sort().join('|');
+   if(seen.has(pairKey))continue;seen.add(pairKey);
+   const diffs=cats.map(k=>Math.abs(Number(a[k])-Number(b[k]))/Math.max(Math.abs(Number(a[k])),Math.abs(Number(b[k])),0.5));
+   const winsA=cats.filter(k=>Number(a[k])>Number(b[k])+0.000001).length;
+   const winsB=cats.filter(k=>Number(b[k])>Number(a[k])+0.000001).length;
+   if(endlessVariation==='sweep'&&winsA===winsB)continue;
+   if(endlessVariation!=='sweep'&&diffs[0]<0.000001)continue;
+   // Larger ease score means the correct answer is more obvious.
+   const ease=endlessVariation==='sweep'
+    ?Math.abs(winsA-winsB)*2+diffs.reduce((sum,d)=>sum+d,0)/diffs.length
+    :diffs[0];
+   candidates.push({a,b,ease});
+  }
+  if(!candidates.length)throw new Error('Could not build a decisive matchup.');
+  candidates.sort((x,y)=>x.ease-y.ease);
+  // Rookie starts with clearer gaps; All-Star starts close. Both tighten over time.
+  const progress=i/99;
+  const easyPercentile=difficulty==='rookie'?0.92-progress*0.48:0.62-progress*0.48;
+  const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
+  const pick=candidates[index];
+  roundCategories.push(...cats);out.push(pick.a,pick.b);
  }
  return out;
 }
