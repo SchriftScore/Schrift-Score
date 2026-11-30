@@ -143,6 +143,73 @@ function renderPlayerStats(){
  $('mode-streak').textContent=streak;
  $('stats-source').textContent='Showing '+names[variation]+' stats across Rookie and All-Star. Saved on this device.';
 }
+function updateStats(){
+ $('score-count').textContent=score;$('streak-count').textContent=streak+' 🔥';$('personal-best').textContent=bestForMode();
+ $('round-count').textContent=mode==='daily'?Math.min(round+1,20)+'/20':String(round+1);
+ $('progress-caption').textContent='ROUND';
+ $('lives-label').classList.add('hidden');$('timer-label').classList.toggle('hidden',!(mode==='endless'&&endlessVariation==='time'&&!finished));
+ $('progress').innerHTML=mode==='daily'?Array.from({length:20},(_,i)=>'<div class="progress-dot flex-1 '+(i<round?'done':i===round?'current':'')+'"></div>').join(''):'';
+}
+function renderCard(suffix,p){
+ const img=$('photo-'+suffix);img.style.visibility='visible';img.src=photo(p);img.alt=p.name+' headshot';img.onerror=()=>{img.style.visibility='hidden'};
+ $('name-'+suffix).textContent=p.name;
+ $('team-'+suffix).textContent=p.team||'NBA';
+ $('stats-'+suffix).innerHTML='';
+ $('value-'+suffix).textContent='???';
+ $('value-'+suffix).className='font-mono font-black text-3xl sm:text-4xl text-slate-500';
+ $('label-'+suffix).textContent=CATEGORIES[category].label;
+}
+function renderRound(){
+ if(finished)return;answered=false;$('progress').classList.remove('hidden');
+ $('feedback').classList.add('hidden');$('game-over').classList.add('hidden');$('continue').classList.remove('hidden');
+ $('card-a').classList.remove('correct','wrong');$('card-b').classList.remove('correct','wrong');$('card-a').disabled=false;$('card-b').disabled=false;
+ category=mode==='endless'&&endlessVariation==='sweep'?(roundCategories[round*5]||'total'):(roundCategories[round]||'total');renderCard('a',currentA);renderCard('b',currentB);
+ $('question').textContent=mode==='endless'&&endlessVariation==='sweep'?'WHO LEADS IN MORE OF THESE FIVE CATEGORIES?':CATEGORIES[category].question.toUpperCase();
+ const clutch=(round+1)%5===0;
+ $('round-tag').textContent=clutch?'🔥 CLUTCH ROUND · 2X POINTS':mode==='daily'?'DAILY MATCHUP':'ENDLESS MATCHUP';
+ $('round-tag').className='pill text-center mt-2 '+(clutch?'text-amber-300':'text-slate-500');
+ $('choice-prompt').textContent=mode==='endless'&&endlessVariation==='sweep'?'Pick the player who leads in more categories.':'Tap the player with the higher '+CATEGORIES[category].label.toLowerCase()+'.';
+ if(mode==='endless'&&endlessVariation==='sweep'){const cats=roundCategories.slice(round*5,round*5+5);['a','b'].forEach(side=>{$('stats-'+side).innerHTML=cats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">???</div></div>').join('');$('label-'+side).textContent='MATCHUPS'})}
+ $('continue').textContent='NEXT MATCHUP →';$('card-a').disabled=false;$('card-b').disabled=false;updateStats();
+}
+const DAILY_CATEGORIES=['total','ppg','rpg','apg','spg','bpg'];
+const SWEEP_CATEGORIES=['ppg','rpg','apg','spg','bpg'];
+function dailyCategory(){return DAILY_CATEGORIES[hash('SCHRIFT-SCORE-DAILY-CATEGORY|'+todayKey())%DAILY_CATEGORIES.length]}
+function buildEndless(){
+ const seed=Date.now(),pool=shuffle(players,hash('SS-ENDLESS-POOL|'+todayKey()+'|'+seed));
+ const out=[];roundCategories=[];
+ const classicCategories=shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed));
+ for(let i=0;i<100;i++){
+  const cats=endlessVariation==='sweep'?SWEEP_CATEGORIES.slice():[classicCategories[i%classicCategories.length]];
+  const candidates=[],seen=new Set();
+  // Sample decisive matchups and rank them by how difficult they are.
+  for(let attempt=0;attempt<650;attempt++){
+   const ai=(Math.imul(i+1,37)+attempt*17+Math.floor(Math.random()*pool.length))%pool.length;
+   let bi=(ai+1+Math.floor(Math.random()*(pool.length-1)))%pool.length;
+   const a=pool[ai],b=pool[bi],pairKey=[a.name,b.name].sort().join('|');
+   if(seen.has(pairKey))continue;seen.add(pairKey);
+   const diffs=cats.map(k=>Math.abs(Number(a[k])-Number(b[k]))/Math.max(Math.abs(Number(a[k])),Math.abs(Number(b[k])),0.5));
+   const winsA=cats.filter(k=>Number(a[k])>Number(b[k])+0.000001).length;
+   const winsB=cats.filter(k=>Number(b[k])>Number(a[k])+0.000001).length;
+   if(endlessVariation==='sweep'&&winsA===winsB)continue;
+   if(endlessVariation!=='sweep'&&diffs[0]<0.000001)continue;
+   // Larger ease score means the correct answer is more obvious.
+   const ease=endlessVariation==='sweep'
+    ?Math.abs(winsA-winsB)*2+diffs.reduce((sum,d)=>sum+d,0)/diffs.length
+    :diffs[0];
+   candidates.push({a,b,ease});
+  }
+  if(!candidates.length)throw new Error('Could not build a decisive matchup.');
+  candidates.sort((x,y)=>x.ease-y.ease);
+  // Higher percentile means an easier, more obvious matchup. Rookie gets harder over time;
+  // All-Star increases the hard-matchup share by 25% relative to Rookie's percentile distance from the easiest end.
+  const progress=i/99;
+  const rookieEasyPercentile=0.92-progress*0.58;
+  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:Math.max(0,1-(1-rookieEasyPercentile)*1.25);
+  const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
+  const pick=candidates[index];
+  roundCategories.push(...cats);out.push(pick.a,pick.b);
+ }
  return out;
 }
 function buildDaily(){
