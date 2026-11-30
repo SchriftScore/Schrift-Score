@@ -41,7 +41,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
   <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">Know the players. Know the numbers. Prove it.</p>
  </section>
  <section class="max-w-5xl mx-auto -mt-1">
-  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex items-center justify-between"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><div class="text-2xl">🏀</div></div>
+  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
   <div class="grid sm:grid-cols-2 gap-2 mt-3">
    <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">CATEGORY · ROTATES EVERY ROUND</span><div id="daily-category" class="text-sm font-black text-white">A different stat each round</div></div>
    <label class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">DIFFICULTY</span><select id="difficulty" class="w-full bg-[#0c111d] text-white text-sm font-bold outline-none" style="color-scheme:dark"><option value="rookie">Rookie</option><option value="allstar">All-Star · harder matchups + 1.25×</option></select></label>
@@ -202,10 +202,10 @@ function buildEndless(){
   if(!candidates.length)throw new Error('Could not build a decisive matchup.');
   candidates.sort((x,y)=>x.ease-y.ease);
   // Higher percentile means an easier, more obvious matchup. Rookie gets harder over time;
-  // All-Star targets a percentile 25% lower, making its matchups consistently tougher.
+  // All-Star increases the hard-matchup share by 25% relative to Rookie's percentile distance from the easiest end.
   const progress=i/99;
   const rookieEasyPercentile=0.92-progress*0.58;
-  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:rookieEasyPercentile*0.75;
+  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:Math.max(0,1-(1-rookieEasyPercentile)*1.25);
   const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
   const pick=candidates[index];
   roundCategories.push(...cats);out.push(pick.a,pick.b);
@@ -400,7 +400,7 @@ function selectEndlessVariation(variation){
  $('start-variation').textContent='START '+({classic:'CLASSIC RUN',sweep:'STAT SWEEP',time:'TIME ATTACK'})[variation]+' →';
 }
 document.querySelectorAll('[data-variation]').forEach(button=>button.addEventListener('click',()=>selectEndlessVariation(button.dataset.variation)));
-$('start-variation').onclick=()=>startMode('endless',endlessVariation);
+$('start-variation').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message||'Could not start this game mode. Please try again.'));\n$('daily-button').onclick=()=>{if(hasPlayedDaily())showDailyLocked();else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
 $('locked-endless').onclick=()=>{$('daily-locked').classList.add('hidden');$('endless-variation-wrap').scrollIntoView({behavior:'smooth',block:'center'})};
 selectEndlessVariation('classic');renderPlayerStats();$('share').onclick=shareResult;$('retry').onclick=loadPlayers;
 loadPlayers();
