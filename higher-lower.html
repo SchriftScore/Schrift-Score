@@ -173,9 +173,11 @@ function buildEndless(){
   }
   if(!candidates.length)throw new Error('Could not build a decisive matchup.');
   candidates.sort((x,y)=>x.ease-y.ease);
-  // Rookie starts with clearer gaps; All-Star starts close. Both tighten over time.
+  // Higher percentile means an easier, more obvious matchup. Rookie gets harder over time;
+  // All-Star targets a percentile 25% lower, making its matchups consistently tougher.
   const progress=i/99;
-  const easyPercentile=difficulty==='rookie'?0.12+progress*0.58:0.52+progress*0.45;
+  const rookieEasyPercentile=0.92-progress*0.58;
+  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:rookieEasyPercentile*0.75;
   const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
   const pick=candidates[index];
   roundCategories.push(...cats);out.push(pick.a,pick.b);
