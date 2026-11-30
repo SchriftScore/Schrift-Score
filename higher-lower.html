@@ -169,7 +169,7 @@ function renderRound(){
  $('round-tag').textContent=clutch?'🔥 CLUTCH ROUND · 2X POINTS':mode==='daily'?'DAILY MATCHUP':'ENDLESS MATCHUP';
  $('round-tag').className='pill text-center mt-2 '+(clutch?'text-amber-300':'text-slate-500');
  $('choice-prompt').textContent=mode==='endless'&&endlessVariation==='sweep'?'Pick the player who leads in more categories.':'Tap the player with the higher '+CATEGORIES[category].label.toLowerCase()+'.';
- if(mode==='endless'&&endlessVariation==='sweep'){const cats=roundCategories.slice(round*5,round*5+5);['a','b'].forEach(side=>{$('stats-'+side).innerHTML=cats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">???</div></div>').join('')})}
+ if(mode==='endless'&&endlessVariation==='sweep'){const cats=roundCategories.slice(round*5,round*5+5);['a','b'].forEach(side=>{$('stats-'+side).innerHTML=cats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">???</div></div>').join('');$('label-'+side).textContent='MATCHUPS'})}
  $('continue').textContent='NEXT MATCHUP →';$('card-a').disabled=false;$('card-b').disabled=false;updateStats();
 }
 const DAILY_CATEGORIES=['total','ppg','rpg','apg','spg','bpg'];
