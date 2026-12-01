@@ -302,14 +302,18 @@ async function startMode(nextMode='daily',variation='classic'){
   records.dailyRuns=records.dailyRuns||{};
   records.dailyRuns[todayKey()+'_daily']={started:true,completed:false,score:0,correct:0,questions:0,difficulty};
   saveRecords();
-  if(signedInUser){
+  if(signedInUser&&!accountDailyRun){
    try{
     const sb=window.SchriftScoreAuth.getClient();
     const claim=await sb.from('player_battle_daily_runs').insert({user_id:signedInUser.id,challenge_date:todayKey(),difficulty,score:0,correct:0,questions:0,accuracy:0});
-    if(claim.error?.code==='23505'){accountDailyRun={started:true};showDailyLocked();return}
-    if(claim.error)throw claim.error;
-    accountDailyRun={started:true,challenge_date:todayKey(),difficulty};
-   }catch(error){$('save-status').textContent='Daily attempt is locked on this device. Account reservation could not sync.'}
+    if(claim.error?.code==='23505'){
+     const existing=await sb.from('player_battle_daily_runs').select('*').eq('user_id',signedInUser.id).eq('challenge_date',todayKey()).maybeSingle();
+     if(existing.error)throw existing.error;
+     accountDailyRun=existing.data||null;
+     if(hasPlayedDaily()){showDailyLocked();return}
+    }else if(claim.error)throw claim.error;
+    else accountDailyRun={started:true,challenge_date:todayKey(),difficulty,questions:0,correct:0,score:0};
+   }catch(error){$('save-status').textContent='Daily attempt could not sync to your account. Your local game is still available.'}
   }
  }
  category='total';
@@ -333,7 +337,7 @@ async function loadPlayers(){
   if(data.dataQuality?.partial)throw new Error('The NBA feed is currently incomplete. Try again after the next data refresh.');
   players=data.players.filter(p=>p.name&&Number.isFinite(Number(p.total))&&Number(p.gp)>0&&['ppg','rpg','apg','spg','bpg'].every(k=>Number.isFinite(Number(p[k]))));
   if(players.length<12)throw new Error('Not enough qualified players are available yet.');
-  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();else await startMode('daily');
+  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();
  }catch(e){showError(e.message||'Unknown error.')}
 }
 function choose(choice){
@@ -387,7 +391,7 @@ function finish(reason){
  $('final-title').textContent=reason==='dailyDone'?'DAILY 20 COMPLETE':reason==='endlessDone'?'ENDLESS RUN COMPLETE':reason==='timeUp'?'TIME EXPIRED':'GAME OVER';
  $('final-detail').textContent=reason==='timeUp'?'Time expired. Your final score is locked in.':reason==='wrongAnswer'?'One wrong pick ends the run.':reason==='endlessDone'?'You reached the end of this endless session.':'You finished all 20 matchups. Come back tomorrow for a new set.';
  $('restart').textContent=mode==='daily'?'PLAY ENDLESS':'PLAY AGAIN';
- const key=recordKey(),oldBest=bestForMode(),previous=records[key]||{};records[key]={...previous,best:Math.max(oldBest,score),last:score,accuracy:accuracy,games:(Number(previous.games)||0)+1,total_correct:(Number(previous.total_correct)||0)+correct,total_questions:(Number(previous.total_questions)||0)+total,best_streak:Math.max(Number(previous.best_streak)||0,bestStreak)};records.career=records.career||{total_runs:0,total_correct:0,total_questions:0,best_score:0,best_streak:0};records.career.total_runs++;records.career.total_correct+=correct;records.career.total_questions+=total;records.career.best_score=Math.max(Number(records.career.best_score)||0,score);records.career.best_streak=Math.max(Number(records.career.best_streak)||0,bestStreak);records.dailyRuns=records.dailyRuns||{};if(mode==='daily')records.dailyRuns[todayKey()+'_daily']={completed:true,score,correct,accuracy,difficulty};saveRecords();renderPlayerStats();saveAccountStats(total).catch(()=>{$('save-status').textContent='Your run is saved on this device. Account sync failed; please try again later.';});
+ const key=recordKey(),oldBest=bestForMode(),previous=records[key]||{};records[key]={...previous,best:Math.max(oldBest,score),last:score,accuracy:accuracy,games:(Number(previous.games)||0)+1,total_correct:(Number(previous.total_correct)||0)+correct,total_questions:(Number(previous.total_questions)||0)+total,best_streak:Math.max(Number(previous.best_streak)||0,bestStreak)};records.career=records.career||{total_runs:0,total_correct:0,total_questions:0,best_score:0,best_streak:0};records.career.total_runs++;records.career.total_correct+=correct;records.career.total_questions+=total;records.career.best_score=Math.max(Number(records.career.best_score)||0,score);records.career.best_streak=Math.max(Number(records.career.best_streak)||0,bestStreak);records.dailyRuns=records.dailyRuns||{};if(mode==='daily')records.dailyRuns[todayKey()+'_daily']={completed:true,score,correct,accuracy,difficulty,questions:total};saveRecords();renderPlayerStats();saveAccountStats(total).catch(()=>{$('save-status').textContent='Your run is saved on this device. Account sync failed; please try again later.';});
  $('personal-best').textContent=bestForMode();$('round-count').textContent=mode==='daily'?history.length+'/20':String(history.length);$('mode-description').textContent='RUN FINISHED';
 }
 async function loadAccountStats(){
@@ -404,7 +408,7 @@ async function loadAccountStats(){
   $('personal-best').textContent=bestForMode();
  }catch(e){signedInUser=null;renderPlayerStats();$('save-status').textContent='Account save status unavailable. Sign in to view your Player Battle stats.';}
 }
-function hasPlayedDaily(){return !!(records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun)}
+function hasPlayedDaily(){const local=records.dailyRuns?.[todayKey()+'_daily'];return !!(local?.completed||Number(local?.questions)>0||accountDailyRun?.completed||Number(accountDailyRun?.questions)>0||Number(accountDailyRun?.correct)>0)}
 function showDailyLocked(){
  mode='daily';finished=true;$('loading').classList.add('hidden');$('game').classList.add('hidden');$('daily-locked').classList.remove('hidden');
  const prior=records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun;
