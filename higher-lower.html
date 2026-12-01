@@ -333,7 +333,7 @@ async function loadPlayers(){
   if(data.dataQuality?.partial)throw new Error('The NBA feed is currently incomplete. Try again after the next data refresh.');
   players=data.players.filter(p=>p.name&&Number.isFinite(Number(p.total))&&Number(p.gp)>0&&['ppg','rpg','apg','spg','bpg'].every(k=>Number.isFinite(Number(p[k]))));
   if(players.length<12)throw new Error('Not enough qualified players are available yet.');
-  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();else await startMode('daily');
+  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();
  }catch(e){showError(e.message||'Unknown error.')}
 }
 function choose(choice){
@@ -404,7 +404,7 @@ async function loadAccountStats(){
   $('personal-best').textContent=bestForMode();
  }catch(e){signedInUser=null;renderPlayerStats();$('save-status').textContent='Account save status unavailable. Sign in to view your Player Battle stats.';}
 }
-function hasPlayedDaily(){return !!(records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun)}
+function hasPlayedDaily(){const local=records.dailyRuns?.[todayKey()+'_daily'];return !!(local?.completed||Number(local?.questions)>0||accountDailyRun?.completed||Number(accountDailyRun?.questions)>0||Number(accountDailyRun?.correct)>0)}
 function showDailyLocked(){
  mode='daily';finished=true;$('loading').classList.add('hidden');$('game').classList.add('hidden');$('daily-locked').classList.remove('hidden');
  const prior=records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun;
