@@ -13,12 +13,21 @@ export default async function handler(req, res) {
     dayKeys.push(day.toISOString().slice(0, 10));
   }
   const getJson = async url => {
-    const response = await fetch(url, {
-      headers: { 'User-Agent': 'SchriftScore/1.0', Accept: 'application/json' },
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!response.ok) throw new Error('ESPN returned HTTP ' + response.status);
-    return response.json();
+    let lastError;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const response = await fetch(url, {
+          headers: { 'User-Agent': 'SchriftScore/1.0', Accept: 'application/json' },
+          signal: AbortSignal.timeout(20000)
+        });
+        if (!response.ok) throw new Error('ESPN returned HTTP ' + response.status);
+        return await response.json();
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 350 * attempt));
+      }
+    }
+    throw lastError;
   };
   const num = value => {
     if (value === null || value === undefined || value === '' || value === '-') return 0;
@@ -26,6 +35,7 @@ export default async function handler(req, res) {
     return Number.isFinite(parsed) ? parsed : 0;
   };
   const normalizeName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const dataQuality = { scoreboardFailures: [], boxScoreFailures: [], invalidBoxScores: [], scoreboardSuccessCount: 0, boxScoreSuccessCount: 0 };
   const scoreWorkers = async (items, count, fn) => {
     const workers = Array.from({length: Math.min(count, items.length)}, async (_, worker) => {
       for (let i = worker; i < items.length; i += Math.min(count, items.length)) await fn(items[i], i);
@@ -37,7 +47,12 @@ export default async function handler(req, res) {
     const dailyPayloads = new Array(dayKeys.length);
     await scoreWorkers(dayKeys, 4, async (date, index) => {
       const compactDate = date.replace(/-/g, '');
-      dailyPayloads[index] = await getJson('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=' + compactDate + '&limit=100');
+      try {
+        dailyPayloads[index] = await getJson('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=' + compactDate + '&limit=100');
+        dataQuality.scoreboardSuccessCount += 1;
+      } catch (error) {
+        dataQuality.scoreboardFailures.push({ date, error: error?.message || 'Unknown ESPN error' });
+      }
     });
 
     const gamesById = new Map();
@@ -62,18 +77,33 @@ export default async function handler(req, res) {
     const games = [];
     const seen = new Set();
     await scoreWorkers(descriptors, 10, async game => {
+      try {
       const summary = await getJson('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=' + encodeURIComponent(game.eventId));
       const teamBlocks = summary.boxscore?.players || [];
       if (!teamBlocks.length) throw new Error('ESPN returned no player box score for game ' + game.eventId);
-      for (const teamBlock of teamBlocks) {
+      const requiredStats = ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK'];
+      const hasRequiredStats = group =>
+        requiredStats.every(key => (group.labels || []).some(label => String(label).toUpperCase() === key));
+      const expectedTeams = new Set([game.homeTeam, game.awayTeam].map(team => String(team || '').toUpperCase()));
+      if (expectedTeams.size !== 2 || expectedTeams.has('') || expectedTeams.has('—')) {
+        throw new Error('Scoreboard did not provide two valid team abbreviations for game ' + game.eventId);
+      }
+      const validTeamBlocks = teamBlocks.filter(block =>
+        expectedTeams.has(String(block.team?.abbreviation || '').toUpperCase())
+      );
+      const gameLines = [];
+      const gameSeen = new Set();
+      for (const teamBlock of validTeamBlocks) {
         const team = teamBlock.team?.abbreviation || '';
         if (!team) continue;
-        const isHome = team === game.homeTeam;
+        const normalizedTeam = String(team).toUpperCase();
+        const isHome = normalizedTeam === String(game.homeTeam).toUpperCase();
         const opponent = isHome ? game.awayTeam : game.homeTeam;
         const ownScore = isHome ? game.homeScore : game.awayScore;
         const opponentScore = isHome ? game.awayScore : game.homeScore;
         for (const group of teamBlock.statistics || []) {
           const labels = group.labels || [];
+          if (!requiredStats.every(key => labels.some(label => String(label).toUpperCase() === key))) continue;
           const indexOf = key => labels.findIndex(label => String(label).toUpperCase() === key);
           for (const row of group.athletes || []) {
             const athlete = row.athlete;
@@ -81,19 +111,40 @@ export default async function handler(req, res) {
             const vals = row.stats || [];
             const get = key => {
               const idx = indexOf(key);
-              return idx >= 0 ? vals[idx] : 0;
+              return idx >= 0 && idx < vals.length ? vals[idx] : null;
             };
-            const minutes = get('MIN');
-            const minuteText = String(minutes ?? '').trim();
-            if (!minuteText || minuteText === '0' || minuteText === '0:00' || minuteText === '--') continue;
+            const parseRequiredStat = rawValue => {
+              if (rawValue === null || rawValue === undefined || String(rawValue).trim() === '') return null;
+              const parsed = Number(String(rawValue).replace(/,/g, '').trim());
+              return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+            };
+            const minuteText = String(get('MIN') ?? '0:00').trim();
+            const minuteMatch = minuteText.match(/^(\d+)(?::([0-5]\d(?:\.\d+)?))?$/);
+            const playedSeconds = minuteMatch
+              ? (minuteMatch[2] !== undefined
+                  ? Number(minuteMatch[1]) * 60 + Number(minuteMatch[2])
+                  : Number(minuteMatch[1]) * 60)
+              : 0;
+            if (!Number.isFinite(playedSeconds) || playedSeconds > 3900) continue;
             const name = athlete.displayName || athlete.fullName || athlete.shortName;
             if (!name) continue;
             const key = game.eventId + '|' + team + '|' + normalizeName(name);
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const pts = num(get('PTS')), reb = num(get('REB')), ast = num(get('AST'));
-            const stl = num(get('STL')), blk = num(get('BLK'));
-            games.push({
+            if (seen.has(key) || gameSeen.has(key)) continue;
+            const pts = parseRequiredStat(get('PTS'));
+            const reb = parseRequiredStat(get('REB'));
+            const ast = parseRequiredStat(get('AST'));
+            const stl = parseRequiredStat(get('STL'));
+            const blk = parseRequiredStat(get('BLK'));
+            const turnovers = parseRequiredStat(get('TO'));
+            if ([pts, reb, ast, stl, blk].some(value => value === null)) continue;
+            // Some players record a stat (for example, a five-second-violation
+            // turnover) despite ESPN listing 0:00 minutes. Count those real
+            // game participants, but do not count inactive/DNP rows with no stats.
+            const recordedGameAction = [pts, reb, ast, stl, blk, turnovers]
+              .some(value => value !== null && value > 0);
+            if (playedSeconds <= 0 && !recordedGameAction) continue;
+            gameSeen.add(key);
+                        gameLines.push({
               name, team, playerId: athlete.id ? String(athlete.id) : '', date: game.date, eventId: game.eventId,
               opponent, homeAway: isHome ? 'home' : 'away',
               result: ownScore > opponentScore ? 'W' : 'L',
@@ -105,16 +156,29 @@ export default async function handler(req, res) {
           }
         }
       }
+      if (!gameLines.length) throw new Error('ESPN box score contained no valid player appearances for game ' + game.eventId);
+      for (const key of gameSeen) seen.add(key);
+            games.push(...gameLines);
+      dataQuality.boxScoreSuccessCount += 1;
+      } catch (error) {
+        dataQuality.boxScoreFailures.push({ eventId: game.eventId, date: game.date, error: error?.message || 'Unknown ESPN error' });
+      }
     });
 
+    if (!dailyPayloads.some(Boolean) && dataQuality.scoreboardFailures.length) {
+      throw new Error('ESPN scoreboard requests failed for every date in the requested season window.');
+    }
     if (descriptors.length && !games.length) throw new Error('ESPN returned no valid player game lines.');
     games.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
 
     // Build the season leaderboard from the exact same completed-game box scores.
     // This keeps the leaderboard and player profiles on one consistent data source.
     const playerMap = new Map();
+    // Normalized player name is the uniqueness key, preventing duplicate
+    // leaderboard rows if ESPN supplies inconsistent athlete IDs.
+    const playerIdentity = player => 'name:' + normalizeName(player.name);
     for (const game of games) {
-      const key = normalizeName(game.name);
+      const key = playerIdentity(game);
       if (!playerMap.has(key)) playerMap.set(key, {
         name: game.name, team: game.team, playerId: game.playerId || '', gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0,
         lastGameDate: ''
@@ -154,7 +218,7 @@ export default async function handler(req, res) {
     const priorTotals = new Map();
     for (const game of games) {
       if (!latestGameDate || game.date >= latestGameDate) continue;
-      const key = normalizeName(game.name);
+      const key = playerIdentity(game);
       if (!priorTotals.has(key)) priorTotals.set(key, { gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0 });
       const prior = priorTotals.get(key);
       prior.gp += 1;
@@ -174,7 +238,7 @@ export default async function handler(req, res) {
       .sort((a, b) => b.score - a.score)
       .map((p, index) => [p.key, index + 1]));
     players = players.map(player => {
-      const priorRank = priorRankByName.get(normalizeName(player.name));
+      const priorRank = priorRankByName.get(playerIdentity(player));
       return {
         ...player,
         rankYesterday: priorRank ?? null,
@@ -187,6 +251,17 @@ export default async function handler(req, res) {
       window: 'season', startDate: seasonStart, endDate: today,
       games, players, count: players.length,
       gameCount: descriptors.length, playerGameLineCount: games.length,
+      dataQuality: {
+        partial: dataQuality.scoreboardFailures.length > 0 || dataQuality.boxScoreFailures.length > 0,
+        requestedDates: dayKeys.length,
+        scoreboardSuccessCount: dataQuality.scoreboardSuccessCount,
+        scoreboardFailureCount: dataQuality.scoreboardFailures.length,
+        completedGameCount: descriptors.length,
+        boxScoreSuccessCount: dataQuality.boxScoreSuccessCount,
+        boxScoreFailureCount: dataQuality.boxScoreFailures.length,
+        scoreboardFailures: dataQuality.scoreboardFailures,
+        boxScoreFailures: dataQuality.boxScoreFailures
+      },
       generatedAt: new Date().toISOString()
     });
   } catch (error) {

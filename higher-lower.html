@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player Battle | NBA Schrift Score</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','sans-serif'],mono:['JetBrains Mono','monospace']},colors:{court:{950:'#070a11',900:'#0c111d',850:'#111827',800:'#162032',700:'#1e2d44',border:'#1f2e47'}}}}}</script>
+<style>
+:root{color-scheme:dark}body{background:#070a11;color:#e2e8f0;font-family:Inter,sans-serif;font-feature-settings:"tnum" 1}
+button{transition:transform .15s,background .15s,border-color .15s,box-shadow .15s}button:active{transform:scale(.98)}
+.grid-glow{background-image:radial-gradient(circle at 50% 0%,#10b98118,transparent 55%),linear-gradient(#17243a44 1px,transparent 1px),linear-gradient(90deg,#17243a44 1px,transparent 1px);background-size:auto,36px 36px,36px 36px}
+.player-card{appearance:none;width:100%;color:inherit;text-align:center;cursor:pointer;background:linear-gradient(145deg,#17243a,#0c111d 75%);border:1px solid #2a3c59;border-radius:22px;min-height:340px;position:relative;overflow:hidden}.player-card:focus-visible{outline:3px solid #34d399;outline-offset:3px}.player-card:hover:not(:disabled){border-color:#34d399;box-shadow:0 0 0 1px #34d39955,0 10px 30px #0005;transform:translateY(-2px)}.player-card:disabled{cursor:default}
+.player-card:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 10%,#ffffff0b,transparent 58%);pointer-events:none}
+.player-photo{width:142px;height:142px;object-fit:contain;object-position:bottom center;filter:drop-shadow(0 8px 18px #0009);position:relative}
+.choice{min-height:68px;font-weight:900;letter-spacing:.07em;border-radius:15px;border:1px solid transparent}
+.choice:disabled{opacity:.45;cursor:not-allowed}
+.correct{border-color:#10b981!important;box-shadow:0 0 0 1px #10b98155,0 0 36px #10b98120}.wrong{border-color:#f43f5e!important;box-shadow:0 0 0 1px #f43f5e55}
+.progress-dot{height:6px;border-radius:99px;background:#263650}.progress-dot.done{background:#10b981}.progress-dot.current{background:#38bdf8}
+.pill{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em}
+.variation-card{background:#0c111d;border-color:#2a3c59;min-height:116px;transition:background .15s,border-color .15s,box-shadow .15s}
+.variation-card:hover{border-color:#38bdf8;background:#111d2e}
+.variation-card.selected{border-color:#38bdf8;background:#102238;box-shadow:inset 0 0 0 1px #38bdf855,0 0 20px #38bdf811}
+.stat-chip{border:1px solid #2b3c57;background:#101a2a;border-radius:12px;padding:8px 10px}
+@keyframes pop{0%{transform:scale(.86);opacity:.2}65%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}.reveal{animation:pop .35s ease-out}
+@keyframes pulse{50%{opacity:.55}}.timer-low{color:#fb7185;animation:pulse .8s infinite}
+
+/* Mobile-first refinements */
+@media(max-width:640px){
+ html{scroll-padding-top:12px}
+ body{overflow-x:hidden;-webkit-text-size-adjust:100%;padding-bottom:env(safe-area-inset-bottom)}
+ header>div{padding:12px 14px;gap:8px}
+ header a:first-child{font-size:14px;line-height:1.2}
+ header a:last-child{font-size:10px;white-space:nowrap}
+ main{padding-left:12px;padding-right:12px;padding-bottom:calc(3rem + env(safe-area-inset-bottom))}
+ .grid-glow{border-radius:0 0 22px 22px;padding:26px 12px 24px}
+ .grid-glow h1{font-size:clamp(30px,9vw,42px);line-height:1.04}
+ .grid-glow .pill{font-size:9px;letter-spacing:.08em}
+ #daily-button{width:100%;min-height:44px;flex:1 1 100%;white-space:normal}
+ section.max-w-5xl>div.mt-5.rounded-xl{flex-wrap:wrap;align-items:stretch}
+ section.max-w-5xl>div.mt-5.rounded-xl>div{width:100%}
+ #endless-variation-wrap{padding:12px}
+ .variation-card{min-height:0;padding:13px!important}
+ #start-variation{min-height:48px}
+ #player-stats-guest{padding:18px 14px}
+ #player-stats-panel{padding:12px}
+ #player-stats-panel .stat-chip{padding:9px 8px}
+ #player-stats-panel .stat-chip .pill{font-size:9px;letter-spacing:.06em}
+ #mode-stats-title{font-size:16px}
+ #player-stats-panel .grid>div:nth-child(5){grid-column:span 2}
+ #personal-best{font-size:20px}
+ #score-count,#streak-count,#round-count{font-size:21px}
+ .player-card{min-height:0!important;border-radius:16px;padding:10px!important;overflow:hidden}
+ .player-card .h-36{height:108px}
+ .player-photo{width:100px;height:108px;filter:drop-shadow(0 5px 10px #0008)}
+ #name-a,#name-b{font-size:clamp(13px,3.9vw,17px);line-height:1.15;min-height:2.3em;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center}
+ #team-a,#team-b{font-size:9px;line-height:1.25;min-height:2.4em;overflow-wrap:anywhere}
+ #stats-a,#stats-b{margin-top:10px;gap:5px}
+ #stats-a>div,#stats-b>div{padding:5px 3px!important;min-width:0;overflow-wrap:anywhere}
+ #value-a,#value-b{font-size:clamp(24px,7vw,32px);line-height:1}
+ .player-card .pill{font-size:8px;letter-spacing:.06em}
+ .player-card .mt-auto{padding-top:12px}
+ #question{font-size:9px;letter-spacing:.07em}
+ #choice-prompt{font-size:17px;line-height:1.25}
+ #feedback{padding:14px}
+ #points-earned{font-size:20px}
+ #continue,#share,#restart,#locked-endless,#retry{min-height:46px}
+ #game-over{padding:20px 14px}
+ #final-score{font-size:42px}
+ #progress{gap:3px}
+ .progress-dot{height:5px;min-width:0}
+ button,a,select{touch-action:manipulation}
+}
+@media(hover:none){.player-card:hover:not(:disabled){transform:none;box-shadow:none;border-color:#2a3c59}.variation-card:hover{border-color:#2a3c59;background:#0c111d}}
+</style>
+</head>
+<body class="min-h-screen">
+<header class="border-b border-court-border bg-court-900/90">
+ <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+  <a href="/battle.html" class="font-black tracking-tight text-white text-lg">NBA <span class="text-emerald-400">SCHRIFT SCORE</span></a>
+  <a href="/battle.html" class="text-xs font-mono text-slate-400 hover:text-white">← BATTLE CENTER</a>
+ </div>
+</header>
+<main class="max-w-6xl mx-auto px-4 pb-16">
+ <section class="grid-glow text-center rounded-b-3xl px-3 pt-9 pb-8 sm:pt-12 sm:pb-10">
+  <div class="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5 pill text-emerald-300 mb-4">⚔ THE SCHRIFT SCORE SHOWDOWN</div>
+  <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white">PLAYER <span class="text-emerald-400">BATTLE</span></h1>
+  <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">Know the players. Know the numbers. Prove it.</p>
+ </section>
+ <section class="max-w-5xl mx-auto -mt-1">
+  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="w-full sm:w-auto shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
+  <div class="grid sm:grid-cols-2 gap-2 mt-3">
+   <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">CATEGORY · ROTATES EVERY ROUND</span><div id="daily-category" class="text-sm font-black text-white">A different stat each round</div></div>
+   <label class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">DIFFICULTY</span><select id="difficulty" class="w-full bg-[#0c111d] text-white text-sm font-bold outline-none" style="color-scheme:dark"><option value="rookie">Rookie</option><option value="allstar">All-Star · harder matchups + 1.25×</option></select></label>
+  </div>
+  <div class="mt-3 w-full rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-3"><span class="pill text-sky-300 block">ENDLESS MODE</span><span class="text-sm font-bold text-white">Choose how you want to play. One mistake ends your run.</span></div>
+  <div id="endless-variation-wrap" class="mt-2 rounded-xl bg-court-900 border border-sky-400/25 px-3 py-3"><span class="pill text-sky-300 block mb-3">CHOOSE YOUR ENDLESS MODE</span><div class="grid sm:grid-cols-3 gap-2" role="group" aria-label="Endless game modes"><button type="button" data-variation="classic" aria-pressed="true" class="variation-card selected text-left rounded-xl border p-3"><span class="pill text-sky-300 block mb-2">01 · CLASSIC</span><span class="block text-sm font-black text-white">Classic Run</span><span class="block text-xs text-slate-400 mt-1">One stat at a time. The original head-to-head challenge.</span></button><button type="button" data-variation="sweep" aria-pressed="false" class="variation-card text-left rounded-xl border p-3"><span class="pill text-sky-300 block mb-2">02 · FIVE STATS</span><span class="block text-sm font-black text-white">Stat Sweep</span><span class="block text-xs text-slate-400 mt-1">Compare five categories. Pick who leads in more.</span></button><button type="button" data-variation="time" aria-pressed="false" class="variation-card text-left rounded-xl border p-3"><span class="pill text-sky-300 block mb-2">03 · 45 SECONDS</span><span class="block text-sm font-black text-white">Time Attack</span><span class="block text-xs text-slate-400 mt-1">Race the clock and get as many right as you can.</span></button></div><p id="variation-description" class="text-xs text-slate-400 mt-3">Classic Run: one stat at a time, with categories rotating as you play.</p><button id="start-variation" type="button" class="mt-3 w-full rounded-lg bg-sky-400 text-slate-950 font-black text-sm py-2.5">START CLASSIC RUN →</button></div>
+   <section id="player-stats-guest" class="mt-3 rounded-xl border border-sky-400/25 bg-court-900 p-5 text-center">
+    <div class="text-2xl mb-2">📊</div><h2 class="text-lg font-black text-white">Your Player Battle Stats</h2>
+    <p class="text-sm text-slate-400 mt-2">Sign in to your Schrift Score account to view your stats, track your progress, and see your personal bests for each game mode.</p><a href="/account.html" class="inline-flex items-center justify-center mt-4 rounded-lg bg-sky-400 hover:bg-sky-300 px-5 py-2.5 text-sm font-black text-slate-950 transition-colors">SIGN IN →</a>
+   </section>
+   <section id="player-stats-panel" class="hidden mt-3 rounded-xl border border-emerald-400/25 bg-court-900 p-4">
+    <div class="flex items-center justify-between gap-3"><div><span class="pill text-emerald-300 block">YOUR PLAYER BATTLE STATS</span><h2 id="mode-stats-title" class="text-lg font-black text-white mt-1">Classic Run Stats</h2></div><span class="text-2xl">📊</span></div>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3">
+     <div class="stat-chip"><div class="pill text-slate-500">GAMES PLAYED</div><div id="mode-games" class="font-mono font-black text-xl mt-1">0</div></div>
+     <div class="stat-chip"><div class="pill text-slate-500">ACCURACY</div><div id="mode-accuracy" class="font-mono font-black text-xl mt-1">0%</div></div>
+     <div class="stat-chip"><div class="pill text-slate-500">CORRECT ANSWERS</div><div id="mode-correct" class="font-mono font-black text-xl mt-1">0</div></div>
+     <div class="stat-chip"><div class="pill text-slate-500">PERSONAL BEST</div><div id="mode-best" class="font-mono font-black text-xl text-sky-300 mt-1">0</div></div>
+     <div class="stat-chip"><div class="pill text-slate-500">BEST STREAK</div><div id="mode-streak" class="font-mono font-black text-xl mt-1">0</div></div>
+    </div>
+    <p id="stats-source" class="text-[10px] text-slate-500 mt-2">Your stats are available while signed in.</p>
+   </section>
+  <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2 mt-2 flex items-center justify-between"><div><span class="pill text-slate-500 block mb-1">PERSONAL BEST · THIS DIFFICULTY</span><span id="personal-best" class="font-mono font-black text-xl text-amber-300">0</span></div><span class="text-2xl">🏆</span></div>
+  <div class="grid grid-cols-3 gap-2 mt-3">
+   <div class="rounded-xl border border-court-border bg-court-900 p-3 text-center"><div class="pill text-slate-500">SCORE</div><div id="score-count" class="font-mono font-black text-2xl text-white mt-1">0</div></div>
+   <div class="rounded-xl border border-court-border bg-court-900 p-3 text-center"><div class="pill text-slate-500">STREAK</div><div id="streak-count" class="font-mono font-black text-2xl text-orange-300 mt-1">0 🔥</div></div>
+   <div class="rounded-xl border border-court-border bg-court-900 p-3 text-center"><div class="pill text-slate-500" id="progress-caption">ROUND</div><div id="round-count" class="font-mono font-black text-2xl text-sky-300 mt-1">1/20</div></div>
+  </div>
+  <p class="text-[11px] text-slate-500 mt-3 text-center">Scoring: 100 base points, up to 100 extra for closer comparisons, streak bonuses up to 75, and a 2× bonus every fifth round. All-Star matchups are tougher and add 25% points.</p>
+  <div class="mt-4 flex items-center justify-between gap-3 text-xs font-mono text-slate-500"><span id="mode-description">TODAY'S SHARED CHALLENGE</span><span id="lives-label" class="text-rose-300 hidden">♥ ♥ ♥</span><span id="timer-label" class="text-amber-300 hidden">01:00</span></div>
+  <div id="progress" class="flex gap-1.5 mt-2"></div>
+  <div id="loading" class="text-center py-20 text-slate-400">Loading the current NBA player pool…</div>
+  <div id="daily-locked" class="hidden mt-5 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-6 text-center"><div class="text-3xl">🏆</div><div class="pill text-amber-300 mt-3">DAILY CHALLENGE COMPLETE</div><h2 class="text-2xl font-black text-white mt-2">You already played today.</h2><p id="daily-locked-detail" class="text-sm text-slate-400 mt-2">Your Daily 20 attempt is recorded. Come back tomorrow for a new challenge, or play Endless Mode.</p><button id="locked-endless" class="mt-5 px-6 py-3 rounded-xl bg-sky-400 text-slate-950 font-black text-sm">PLAY ENDLESS →</button></div>
+  <div id="error" class="hidden text-center py-12 px-5 rounded-2xl border border-rose-500/30 bg-rose-500/5"><div class="text-rose-400 font-bold">Couldn’t load the player pool.</div><p id="error-detail" class="text-sm text-slate-400 mt-2"></p><button id="retry" class="mt-4 px-4 py-2 bg-court-800 rounded-lg text-sm font-bold">TRY AGAIN</button></div>
+  <div id="game" class="hidden mt-5">
+   <div class="flex items-center justify-center gap-3 mb-4"><span class="h-px bg-court-border flex-1"></span><span id="question" class="pill text-slate-300 text-center">WHO HAS THE HIGHER SCHRIFT SCORE?</span><span class="h-px bg-court-border flex-1"></span></div>
+   <div class="grid grid-cols-2 gap-3 sm:gap-5 items-stretch">
+    <button type="button" id="card-a" class="player-card p-3 sm:p-5 flex flex-col items-center text-center" aria-label="Choose Player A">
+     <div class="pill text-emerald-300 mb-1">PLAYER A · TAP TO PICK</div>
+     <div class="h-36 flex items-end justify-center w-full"><img id="photo-a" class="player-photo" alt=""></div>
+     <div id="name-a" class="font-black text-lg sm:text-2xl text-white mt-2 leading-tight"></div><div id="team-a" class="text-xs font-mono text-slate-400 mt-1"></div>
+     <div id="stats-a" class="mt-4 grid grid-cols-2 gap-1.5 w-full text-[10px] sm:text-xs"></div>
+     <div class="mt-auto pt-4 w-full"><div id="value-a" class="font-mono font-black text-3xl sm:text-4xl text-emerald-300">—</div><div id="label-a" class="pill text-slate-500 mt-1">SCHRIFT SCORE</div></div>
+    </button>
+    <button type="button" id="card-b" class="player-card p-3 sm:p-5 flex flex-col items-center text-center" aria-label="Choose Player B">
+     <div class="pill text-sky-300 mb-1">PLAYER B · TAP TO PICK</div>
+     <div class="h-36 flex items-end justify-center w-full"><img id="photo-b" class="player-photo" alt=""></div>
+     <div id="name-b" class="font-black text-lg sm:text-2xl text-white mt-2 leading-tight"></div><div id="team-b" class="text-xs font-mono text-slate-400 mt-1"></div>
+     <div id="stats-b" class="mt-4 grid grid-cols-2 gap-1.5 w-full text-[10px] sm:text-xs"></div>
+     <div class="mt-auto pt-4 w-full"><div id="value-b" class="font-mono font-black text-3xl sm:text-4xl text-slate-500">???</div><div id="label-b" class="pill text-slate-500 mt-1">HIDDEN VALUE</div></div>
+    </button>
+   </div>
+   <div id="round-tag" class="pill text-center mt-2 text-slate-500">DAILY 20 MATCHUP</div>
+   <div class="text-center mt-5 mb-3"><div class="text-xs text-emerald-300 font-bold">TAP THE PLAYER YOU THINK HAS THE HIGHER</div><div id="choice-prompt" class="text-lg sm:text-xl font-black text-white mt-1">Choose the player with the higher Schrift Score</div></div>
+   <div id="feedback" class="hidden mt-4 p-4 sm:p-5 rounded-2xl bg-court-900 border border-court-border">
+    <div class="flex items-start justify-between gap-3"><div><div id="feedback-title" class="font-black text-xl"></div><div id="feedback-detail" class="text-sm text-slate-400 mt-1"></div></div><div id="points-earned" class="font-mono font-black text-2xl text-emerald-300 whitespace-nowrap"></div></div>
+    <button id="continue" class="mt-4 w-full sm:w-auto px-7 py-3 rounded-xl bg-white text-slate-950 font-black text-sm">NEXT MATCHUP →</button>
+   </div>
+   <div id="game-over" class="hidden mt-5 text-center p-6 sm:p-8 rounded-2xl bg-court-900 border border-court-border">
+    <div class="text-4xl mb-3" id="result-emoji">🏀</div><div class="pill text-emerald-300">FINAL BUZZER</div><div class="text-3xl font-black text-white mt-2" id="final-title">RUN COMPLETE</div>
+    <div id="final-score" class="font-mono font-black text-5xl text-emerald-300 mt-3">0</div><div class="text-xs text-slate-500 pill mt-1">POINTS</div>
+    <div class="text-slate-400 text-sm mt-3" id="final-detail"></div>
+    <div class="grid grid-cols-3 gap-2 max-w-md mx-auto mt-5"><div class="stat-chip"><div class="pill text-slate-500">CORRECT</div><div id="final-correct" class="font-mono font-black text-xl mt-1">0</div></div><div class="stat-chip"><div class="pill text-slate-500">ACCURACY</div><div id="final-accuracy" class="font-mono font-black text-xl mt-1">0%</div></div><div class="stat-chip"><div class="pill text-slate-500">BEST STREAK</div><div id="final-streak" class="font-mono font-black text-xl mt-1">0</div></div></div>
+    <div class="flex flex-wrap justify-center gap-2 mt-6"><button id="share" class="px-5 py-3 rounded-xl bg-emerald-400 text-slate-950 font-black text-sm">SHARE RESULT ↗</button><button id="restart" class="px-5 py-3 rounded-xl bg-court-800 border border-court-border text-white font-bold text-sm">PLAY ENDLESS</button><a href="/battle.html" class="px-5 py-3 rounded-xl bg-court-800 border border-court-border text-white font-bold text-sm">BATTLE CENTER</a></div>
+   </div>
+  </div>
+  <p id="save-status" class="text-[11px] text-center mt-7 text-slate-400">Sign in to save your Player Battle stats to your Schrift Score account. Guest stats stay on this device.</p>
+ </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/plus-auth.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const STORE='schriftPlayerBattle.v2';
+const CATEGORIES={total:{label:'SCHRIFT SCORE',question:'Who has the higher Schrift Score?',digits:2},ppg:{label:'POINTS PER GAME',question:'Who scores more points per game?',digits:1},rpg:{label:'REBOUNDS PER GAME',question:'Who grabs more rebounds per game?',digits:1},apg:{label:'ASSISTS PER GAME',question:'Who averages more assists per game?',digits:1},spg:{label:'STEALS PER GAME',question:'Who averages more steals per game?',digits:1},bpg:{label:'BLOCKS PER GAME',question:'Who averages more blocks per game?',digits:1}};
+let players=[],mode='daily',endlessVariation='classic',category='total',difficulty='rookie',sequence=[],roundCategories=[],round=0,score=0,correct=0,streak=0,bestStreak=0,lives=3,answered=false,currentA=null,currentB=null,timer=60,timerId=null,advanceTimer=null,finished=false,history=[],signedInUser=null,accountStats=null,accountDailyRun=null;
+let records={};
+try{records=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){records={}}
+function todayKey(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())}
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function shuffle(list,seed){let a=list.slice(),x=seed||1;for(let i=a.length-1;i>0;i--){x=(Math.imul(x,1664525)+1013904223)>>>0;let j=x%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function value(p){return Number(p[category]??0)}
+function formatted(p){return value(p).toFixed(CATEGORIES[category].digits)}
+function safe(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function photo(p){return p.playerId?'https://a.espncdn.com/i/headshots/nba/players/full/'+encodeURIComponent(p.playerId)+'.png':''}
+function recordKey(){return mode==='endless'?'endless_'+endlessVariation+'_'+difficulty:'daily_'+difficulty}
+function bestForMode(){return Number(records[recordKey()]?.best)||0}
+function saveRecords(){try{localStorage.setItem(STORE,JSON.stringify(records))}catch(e){}}
+function stopTimer(){if(timerId){clearInterval(timerId);timerId=null}if(advanceTimer){clearTimeout(advanceTimer);advanceTimer=null}}
+function renderPlayerStats(){
+ const signedIn=!!signedInUser;
+ $('player-stats-panel').classList.toggle('hidden',!signedIn);
+ $('player-stats-guest').classList.toggle('hidden',signedIn);
+ if(!signedIn)return;
+ const names={classic:'Classic Run',sweep:'Stat Sweep',time:'Time Attack'};
+ const variation=endlessVariation||'classic';
+ const rookie=records['endless_'+variation+'_rookie']||{},allstar=records['endless_'+variation+'_allstar']||{};
+ const games=(Number(rookie.games)||0)+(Number(allstar.games)||0);
+ const correctTotal=(Number(rookie.total_correct)||0)+(Number(allstar.total_correct)||0);
+ const questions=(Number(rookie.total_questions)||0)+(Number(allstar.total_questions)||0);
+ const best=Math.max(Number(rookie.best)||0,Number(allstar.best)||0);
+ const streak=Math.max(Number(rookie.best_streak)||0,Number(allstar.best_streak)||0);
+ $('mode-stats-title').textContent=names[variation]+' Stats';
+ $('mode-games').textContent=games;
+ $('mode-accuracy').textContent=(questions?Math.round(correctTotal/questions*100):0)+'%';
+ $('mode-correct').textContent=correctTotal;
+ $('mode-best').textContent=best;
+ $('mode-streak').textContent=streak;
+ $('stats-source').textContent='Showing '+names[variation]+' stats across Rookie and All-Star.';
+}
+function updateStats(){
+ $('score-count').textContent=score;$('streak-count').textContent=streak+' 🔥';$('personal-best').textContent=bestForMode();
+ $('round-count').textContent=mode==='daily'?Math.min(round+1,20)+'/20':String(round+1);
+ $('progress-caption').textContent='ROUND';
+ $('lives-label').classList.add('hidden');$('timer-label').classList.toggle('hidden',!(mode==='endless'&&endlessVariation==='time'&&!finished));
+ $('progress').innerHTML=mode==='daily'?Array.from({length:20},(_,i)=>'<div class="progress-dot flex-1 '+(i<round?'done':i===round?'current':'')+'"></div>').join(''):'';
+}
+function renderCard(suffix,p){
+ const img=$('photo-'+suffix);img.style.visibility='visible';img.src=photo(p);img.alt=p.name+' headshot';img.onerror=()=>{img.style.visibility='hidden'};
+ $('name-'+suffix).textContent=p.name;
+ $('team-'+suffix).textContent=p.team||'NBA';
+ $('stats-'+suffix).innerHTML='';
+ $('value-'+suffix).textContent='???';
+ $('value-'+suffix).className='font-mono font-black text-3xl sm:text-4xl text-slate-500';
+ $('label-'+suffix).textContent=CATEGORIES[category].label;
+}
+function renderRound(){
+ if(finished)return;answered=false;$('progress').classList.remove('hidden');
+ $('feedback').classList.add('hidden');$('game-over').classList.add('hidden');$('continue').classList.remove('hidden');
+ $('card-a').classList.remove('correct','wrong');$('card-b').classList.remove('correct','wrong');$('card-a').disabled=false;$('card-b').disabled=false;
+ category=mode==='endless'&&endlessVariation==='sweep'?(roundCategories[round*5]||'total'):(roundCategories[round]||'total');renderCard('a',currentA);renderCard('b',currentB);
+ $('question').textContent=mode==='endless'&&endlessVariation==='sweep'?'WHO LEADS IN MORE OF THESE FIVE CATEGORIES?':CATEGORIES[category].question.toUpperCase();
+ const clutch=(round+1)%5===0;
+ $('round-tag').textContent=clutch?'🔥 CLUTCH ROUND · 2X POINTS':mode==='daily'?'DAILY MATCHUP':'ENDLESS MATCHUP';
+ $('round-tag').className='pill text-center mt-2 '+(clutch?'text-amber-300':'text-slate-500');
+ $('choice-prompt').textContent=mode==='endless'&&endlessVariation==='sweep'?'Pick the player who leads in more categories.':'Tap the player with the higher '+CATEGORIES[category].label.toLowerCase()+'.';
+ if(mode==='endless'&&endlessVariation==='sweep'){const cats=roundCategories.slice(round*5,round*5+5);['a','b'].forEach(side=>{$('stats-'+side).innerHTML=cats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">???</div></div>').join('');$('label-'+side).textContent='MATCHUPS'})}
+ $('continue').textContent='NEXT MATCHUP →';$('card-a').disabled=false;$('card-b').disabled=false;updateStats();
+}
+const DAILY_CATEGORIES=['total','ppg','rpg','apg','spg','bpg'];
+const SWEEP_CATEGORIES=['ppg','rpg','apg','spg','bpg'];
+function dailyCategory(){return DAILY_CATEGORIES[hash('SCHRIFT-SCORE-DAILY-CATEGORY|'+todayKey())%DAILY_CATEGORIES.length]}
+function buildEndless(){
+ const seed=Date.now(),pool=shuffle(players,hash('SS-ENDLESS-POOL|'+todayKey()+'|'+seed));
+ const out=[];roundCategories=[];
+ const classicCategories=shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed));
+ for(let i=0;i<100;i++){
+  const cats=endlessVariation==='sweep'?SWEEP_CATEGORIES.slice():[classicCategories[i%classicCategories.length]];
+  const candidates=[],seen=new Set();
+  // Sample decisive matchups and rank them by how difficult they are.
+  for(let attempt=0;attempt<650;attempt++){
+   const ai=(Math.imul(i+1,37)+attempt*17+Math.floor(Math.random()*pool.length))%pool.length;
+   let bi=(ai+1+Math.floor(Math.random()*(pool.length-1)))%pool.length;
+   const a=pool[ai],b=pool[bi],pairKey=[a.name,b.name].sort().join('|');
+   if(seen.has(pairKey))continue;seen.add(pairKey);
+   const diffs=cats.map(k=>Math.abs(Number(a[k])-Number(b[k]))/Math.max(Math.abs(Number(a[k])),Math.abs(Number(b[k])),0.5));
+   const winsA=cats.filter(k=>Number(a[k])>Number(b[k])+0.000001).length;
+   const winsB=cats.filter(k=>Number(b[k])>Number(a[k])+0.000001).length;
+   if(endlessVariation==='sweep'&&winsA===winsB)continue;
+   if(endlessVariation!=='sweep'&&diffs[0]<0.000001)continue;
+   // Larger ease score means the correct answer is more obvious.
+   const ease=endlessVariation==='sweep'
+    ?Math.abs(winsA-winsB)*2+diffs.reduce((sum,d)=>sum+d,0)/diffs.length
+    :diffs[0];
+   candidates.push({a,b,ease});
+  }
+  if(!candidates.length)throw new Error('Could not build a decisive matchup.');
+  candidates.sort((x,y)=>x.ease-y.ease);
+  // Higher percentile means an easier, more obvious matchup. Rookie gets harder over time;
+  // All-Star increases the hard-matchup share by 25% relative to Rookie's percentile distance from the easiest end.
+  const progress=i/99;
+  const rookieEasyPercentile=0.92-progress*0.58;
+  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:Math.max(0,1-(1-rookieEasyPercentile)*1.25);
+  const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
+  const pick=candidates[index];
+  roundCategories.push(...cats);out.push(pick.a,pick.b);
+ }
+ return out;
+}
+function buildDaily(){
+ const rookie=[.02,.08,.04,.15,.10,.25,.19,.36,.30,.48,.42,.59,.53,.70,.64,.80,.74,.89,.84,.97];
+ const allStar=[.18,.25,.21,.34,.29,.42,.37,.49,.44,.56,.52,.64,.60,.72,.68,.81,.77,.89,.85,.97];
+ const targets=difficulty==='rookie'?rookie:allStar;
+ const categoryOrder=shuffle(DAILY_CATEGORIES,hash('SCHRIFT-SCORE-DAILY-STATS|'+todayKey()));
+ roundCategories=Array.from({length:20},(_,i)=>categoryOrder[i%categoryOrder.length]);
+ const sequenceOut=[],usedPairs=new Set();
+ for(let r=0;r<20;r++){
+  const cat=roundCategories[r],seed='SCHRIFT-SCORE-DAILY-20|'+todayKey()+'|'+cat+'|'+difficulty+'|'+r,pairs=[];
+  for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++){
+   const a=players[i],b=players[j],av=Number(a[cat]),bv=Number(b[cat]);
+   if(!Number.isFinite(av)||!Number.isFinite(bv)||Math.abs(av-bv)<0.000001)continue;
+   pairs.push({a,b,gap:Math.abs(av-bv)/Math.max(Math.abs(av),Math.abs(bv),1),key:[a.name,b.name].sort().join('|')});
+  }
+  pairs.sort((x,y)=>y.gap-x.gap||(hash(seed+x.key)-hash(seed+y.key)));
+  const percentile=targets[r],center=Math.min(pairs.length-1,Math.floor(percentile*(pairs.length-1)));
+  let pick=null;
+  for(let distance=0;distance<pairs.length&&!pick;distance++){
+   const candidates=distance===0?[pairs[center]]:[pairs[Math.max(0,center-distance)],pairs[Math.min(pairs.length-1,center+distance)]];
+   pick=candidates.find(candidate=>candidate&&!usedPairs.has(candidate.key));
+  }
+  if(!pick)break;
+  usedPairs.add(pick.key);sequenceOut.push(pick.a,pick.b);
+ }
+ return sequenceOut;
+}
+async function startMode(nextMode='daily',variation='classic'){
+ if(nextMode!=='endless'&&hasPlayedDaily())return;
+ stopTimer();mode=nextMode==='endless'?'endless':'daily';endlessVariation=variation;round=0;score=0;correct=0;streak=0;bestStreak=0;lives=3;timer=60;finished=false;history=[];
+ category='total';difficulty=$('difficulty').value;
+ if(mode==='daily'){
+  records.dailyRuns=records.dailyRuns||{};
+  records.dailyRuns[todayKey()+'_daily']={started:true,completed:false,score:0,correct:0,questions:0,difficulty};
+  saveRecords();
+  if(signedInUser){
+   try{
+    const sb=window.SchriftScoreAuth.getClient();
+    const claim=await sb.from('player_battle_daily_runs').insert({user_id:signedInUser.id,challenge_date:todayKey(),difficulty,score:0,correct:0,questions:0,accuracy:0});
+    if(claim.error?.code==='23505'){accountDailyRun={started:true};showDailyLocked();return}
+    if(claim.error)throw claim.error;
+    accountDailyRun={started:true,challenge_date:todayKey(),difficulty};
+   }catch(error){$('save-status').textContent='Daily attempt is locked on this device. Account reservation could not sync.'}
+  }
+ }
+ category='total';
+ $('daily-category').textContent='Stats rotate throughout the Daily 20';
+ $('mode-description').textContent=mode==='daily'?'TODAY’S SHARED 20-MATCHUP CHALLENGE':({classic:'ENDLESS · CLASSIC RUN',sweep:'ENDLESS · STAT SWEEP',time:'ENDLESS · TIME ATTACK'})[endlessVariation];
+ $('game-over').classList.add('hidden');$('game').classList.remove('hidden');$('error').classList.add('hidden');$('daily-locked').classList.add('hidden');$('difficulty').disabled=false;
+ $('question').classList.remove('hidden');$('card-a').classList.remove('hidden');$('card-b').classList.remove('hidden');$('round-tag').classList.remove('hidden');$('choice-prompt').parentElement.classList.remove('hidden');
+ sequence=mode==='daily'?buildDaily():buildEndless();
+ if(mode==='endless'&&endlessVariation==='time'){timer=45;$('timer-label').classList.remove('hidden');$('timer-label').textContent='00:45';timerId=setInterval(()=>{timer--; $('timer-label').textContent='00:'+String(Math.max(timer,0)).padStart(2,'0');if(timer<=10)$('timer-label').classList.add('timer-low');if(timer<=0){stopTimer();finish('timeUp')}},1000)}
+ if(sequence.length<(mode==='daily'?40:200)){showError('There are not enough qualified players to build today’s 20 matchups.');return}
+ currentA=sequence[0];currentB=sequence[1];
+ renderRound();
+
+}
+function showError(message){$('loading').classList.add('hidden');$('game').classList.add('hidden');$('error').classList.remove('hidden');$('error-detail').textContent=message}
+async function loadPlayers(){
+ $('loading').classList.remove('hidden');$('error').classList.add('hidden');$('game').classList.add('hidden');
+ try{
+  const res=await fetch('/api/nba-analytics',{cache:'no-store'});const data=await res.json();
+  if(!res.ok||!Array.isArray(data.players))throw new Error(data.error||'The leaderboard response was invalid.');
+  if(data.dataQuality?.partial)throw new Error('The NBA feed is currently incomplete. Try again after the next data refresh.');
+  players=data.players.filter(p=>p.name&&Number.isFinite(Number(p.total))&&Number(p.gp)>0&&['ppg','rpg','apg','spg','bpg'].every(k=>Number.isFinite(Number(p[k]))));
+  if(players.length<12)throw new Error('Not enough qualified players are available yet.');
+  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();else await startMode('daily');
+ }catch(e){showError(e.message||'Unknown error.')}
+}
+function choose(choice){
+ if(answered||finished)return;answered=true;$('difficulty').disabled=true;
+ const eps=0.000001;
+ const sweepCats=mode==='endless'&&endlessVariation==='sweep'?roundCategories.slice(round*5,round*5+5):[category];
+ const winsA=sweepCats.filter(k=>Number(currentA[k])>Number(currentB[k])+eps).length;
+ const winsB=sweepCats.filter(k=>Number(currentB[k])>Number(currentA[k])+eps).length;
+ const a=value(currentA),b=value(currentB);
+ const actual=winsA===winsB?'tie':winsB>winsA?'b':'a';
+ const won=actual!=='tie'&&choice===actual;
+ $('card-a').disabled=true;$('card-b').disabled=true;
+ const categoryGaps=sweepCats.map(k=>Math.abs(Number(currentA[k])-Number(currentB[k]))/Math.max(Math.abs(Number(currentA[k])),Math.abs(Number(currentB[k])),0.5));
+ const relativeGap=categoryGaps.reduce((sum,gap)=>sum+gap,0)/categoryGaps.length;
+ const closeCall=relativeGap<=0.05;
+ const basePoints=100+Math.round((1-Math.min(relativeGap,1))*100)+Math.min(streak*15,75);
+ const difficultyMultiplier=difficulty==='allstar'?1.25:1;
+ const clutchMultiplier=(round+1)%5===0?2:1;
+ const points=won?Math.round(basePoints*difficultyMultiplier*clutchMultiplier):0;
+ if(won){score+=points;correct++;streak++;bestStreak=Math.max(bestStreak,streak)}else{streak=0}
+ history.push({a:currentA.name,b:currentB.name,choice,won,category,points});
+ $('value-a').textContent=mode==='endless'&&endlessVariation==='sweep'?winsA+'/'+sweepCats.length:formatted(currentA);$('value-b').textContent=mode==='endless'&&endlessVariation==='sweep'?winsB+'/'+sweepCats.length:formatted(currentB);
+ if(mode==='endless'&&endlessVariation==='sweep'){['a','b'].forEach(side=>{$('stats-'+side).innerHTML=sweepCats.map(k=>'<div class="stat-chip"><div class="pill text-slate-500">'+CATEGORIES[k].label+'</div><div class="font-mono font-black text-sm mt-1">'+Number((side==='a'?currentA:currentB)[k]).toFixed(CATEGORIES[k].digits)+'</div></div>').join('')})}$('value-a').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('value-b').className='font-mono font-black text-3xl sm:text-4xl text-emerald-300 reveal';$('label-a').textContent=mode==='endless'&&endlessVariation==='sweep'?'MATCHUPS':CATEGORIES[category].label;$('label-b').textContent=mode==='endless'&&endlessVariation==='sweep'?'MATCHUPS':CATEGORIES[category].label;
+ $('card-'+(actual==='tie'?'a':actual)).classList.add('correct');$('card-'+choice).classList.add(won?'correct':'wrong');
+ $('feedback-title').textContent=won?'THAT’S RIGHT! 🔥':'NOT THIS TIME';
+ $('feedback-title').className='font-black text-xl '+(won?'text-emerald-300':'text-rose-400');
+ $('feedback-detail').textContent=mode==='endless'&&endlessVariation==='sweep'?currentA.name+' led '+winsA+' categories; '+currentB.name+' led '+winsB+'. '+(won?'Correct majority pick. ':'Incorrect majority pick. '):currentA.name+' had '+formatted(currentA)+' '+CATEGORIES[category].label+'; '+currentB.name+' had '+formatted(currentB)+'. '+(won?((closeCall?'Close-call bonus! ':'')+(clutchMultiplier===2?'Clutch round! ':'')+'Difficulty bonus: '+difficultyMultiplier+'x.'):'The correct player was '+(actual==='a'?currentA.name:currentB.name)+'.');
+ $('points-earned').textContent=won?'+'+points:'0 PTS';$('continue').classList.toggle('hidden',!won);
+ $('continue').textContent=mode==='daily'&&round===19?'SEE DAILY RESULTS →':'NEXT MATCHUP →';
+ $('feedback').classList.remove('hidden');
+ updateStats();
+ $('continue').textContent=mode==='daily'&&round===19?'FINISH DAILY 20 →':'NEXT MATCHUP →';
+ if(!won){finish('wrongAnswer');return}
+ advanceTimer=setTimeout(()=>{advanceTimer=null;advance()},1400);
+}
+function advance(){
+ if(!answered)return;
+ if(advanceTimer){clearTimeout(advanceTimer);advanceTimer=null}
+ if(mode==='daily'&&round>=19){finish('dailyDone');return}
+ if(mode==='endless'&&round>=99){finish('endlessDone');return}
+ round++;
+ currentA=sequence[round*2];currentB=sequence[round*2+1];renderRound();
+}
+function finish(reason){
+ if(finished)return;finished=true;stopTimer();
+ $('question').classList.add('hidden');$('card-a').classList.add('hidden');$('card-b').classList.add('hidden');$('round-tag').classList.add('hidden');$('choice-prompt').parentElement.classList.add('hidden');$('progress').classList.add('hidden');
+ $('feedback').classList.add('hidden');$('game-over').classList.remove('hidden');$('timer-label').classList.add('hidden');$('timer-label').classList.remove('timer-low');
+ const total=history.length,accuracy=total?Math.round(correct/total*100):0;
+ $('final-score').textContent=score;$('final-correct').textContent=correct+'/'+total;$('final-accuracy').textContent=accuracy+'%';$('final-streak').textContent=bestStreak;
+ $('result-emoji').textContent=reason==='dailyDone'&&correct===20?'🏆':'🏀';
+ $('final-title').textContent=reason==='dailyDone'?'DAILY 20 COMPLETE':reason==='endlessDone'?'ENDLESS RUN COMPLETE':reason==='timeUp'?'TIME EXPIRED':'GAME OVER';
+ $('final-detail').textContent=reason==='timeUp'?'Time expired. Your final score is locked in.':reason==='wrongAnswer'?'One wrong pick ends the run.':reason==='endlessDone'?'You reached the end of this endless session.':'You finished all 20 matchups. Come back tomorrow for a new set.';
+ $('restart').textContent=mode==='daily'?'PLAY ENDLESS':'PLAY AGAIN';
+ const key=recordKey(),oldBest=bestForMode(),previous=records[key]||{};records[key]={...previous,best:Math.max(oldBest,score),last:score,accuracy:accuracy,games:(Number(previous.games)||0)+1,total_correct:(Number(previous.total_correct)||0)+correct,total_questions:(Number(previous.total_questions)||0)+total,best_streak:Math.max(Number(previous.best_streak)||0,bestStreak)};records.career=records.career||{total_runs:0,total_correct:0,total_questions:0,best_score:0,best_streak:0};records.career.total_runs++;records.career.total_correct+=correct;records.career.total_questions+=total;records.career.best_score=Math.max(Number(records.career.best_score)||0,score);records.career.best_streak=Math.max(Number(records.career.best_streak)||0,bestStreak);records.dailyRuns=records.dailyRuns||{};if(mode==='daily')records.dailyRuns[todayKey()+'_daily']={completed:true,score,correct,accuracy,difficulty};saveRecords();renderPlayerStats();saveAccountStats(total).catch(()=>{$('save-status').textContent='Your run is saved on this device. Account sync failed; please try again later.';});
+ $('personal-best').textContent=bestForMode();$('round-count').textContent=mode==='daily'?history.length+'/20':String(history.length);$('mode-description').textContent='RUN FINISHED';
+}
+async function loadAccountStats(){
+ try{
+  await window.SchriftScoreAuth.ready;
+  const sb=window.SchriftScoreAuth.getClient(),res=await sb.auth.getUser(),user=res.data?.user;
+  if(!user||user.is_anonymous){signedInUser=null;$('save-status').textContent='Sign in to save your Player Battle stats to your Schrift Score account. Guest stats stay on this device.';return}
+  signedInUser=user;$('save-status').textContent='Signed in — your Player Battle stats save to your Schrift Score account.';
+  const saved=await sb.from('player_battle_stats').select('*').eq('user_id',user.id).maybeSingle();
+  if(saved.error)throw saved.error;
+  accountStats=saved.data||{best_score:0,total_runs:0,total_correct:0,total_questions:0,best_streak:0};renderPlayerStats();
+  const daily=await sb.from('player_battle_daily_runs').select('*').eq('user_id',user.id).eq('challenge_date',todayKey()).maybeSingle();
+  if(daily.error)throw daily.error;accountDailyRun=daily.data||null;
+  $('personal-best').textContent=bestForMode();
+ }catch(e){signedInUser=null;renderPlayerStats();$('save-status').textContent='Account save status unavailable. Sign in to view your Player Battle stats.';}
+}
+function hasPlayedDaily(){return !!(records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun)}
+function showDailyLocked(){
+ mode='daily';finished=true;$('loading').classList.add('hidden');$('game').classList.add('hidden');$('daily-locked').classList.remove('hidden');
+ const prior=records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun;
+ if(prior?.completed&&prior.score!=null)$('daily-locked-detail').textContent='Your score today was '+prior.score+' points. Come back tomorrow for a new challenge, or play Endless Mode.';
+ else $('daily-locked-detail').textContent='You already started today’s Daily 20 attempt. Your one attempt is reserved for today. Come back tomorrow, or play Endless Mode.';
+ $('difficulty').disabled=true;$('mode-description').textContent='DAILY RUN COMPLETE';
+}
+async function saveAccountStats(questionCount){
+ if(!signedInUser)return;
+ const sb=window.SchriftScoreAuth.getClient(),old=accountStats||{best_score:0,total_runs:0,total_correct:0,total_questions:0,best_streak:0};
+ const payload={user_id:signedInUser.id,best_score:Math.max(Number(old.best_score)||0,score),total_runs:(Number(old.total_runs)||0)+1,total_correct:(Number(old.total_correct)||0)+correct,total_questions:(Number(old.total_questions)||0)+questionCount,best_streak:Math.max(Number(old.best_streak)||0,bestStreak),updated_at:new Date().toISOString()};
+ const result=await sb.from('player_battle_stats').upsert(payload,{onConflict:'user_id'});
+ if(result.error)throw result.error;
+ accountStats=payload;renderPlayerStats();$('personal-best').textContent=bestForMode();$('save-status').textContent='Saved to your Schrift Score account ✓';
+ if(mode==='daily'){
+  const daily=await sb.from('player_battle_daily_runs').update({difficulty,score,correct,questions:questionCount,accuracy}).eq('user_id',signedInUser.id).eq('challenge_date',todayKey());
+  if(daily.error)throw daily.error;
+  accountDailyRun={score,correct,questions:questionCount,difficulty};
+ }
+}
+function shareResult(){
+ const text='🏀 NBA Schrift Score Player Battle\n'+score+' points | '+correct+'/'+history.length+' correct | '+(history.length?Math.round(correct/history.length*100):0)+'% accuracy\nCan you beat my score? '+location.origin+'/higher-lower.html';
+ if(navigator.share){navigator.share({title:'Schrift Score Player Battle',text}).catch(()=>{})}
+ else if(navigator.clipboard){navigator.clipboard.writeText(text).then(()=>$('share').textContent='COPIED!').catch(()=>$('share').textContent='COPY FAILED')}
+ else $('share').textContent='SHARE UNAVAILABLE';
+}
+$('card-a').onclick=()=>choose('a');$('card-b').onclick=()=>choose('b');
+$('continue').onclick=advance;
+
+
+$('difficulty').onchange=()=>{
+ if(round===0&&!history.length&&!answered&&!finished){
+  difficulty=$('difficulty').value;
+  if(mode==='daily'){
+   sequence=buildDaily();currentA=sequence[0];currentB=sequence[1];renderRound();
+  }else updateStats();
+ }else $('difficulty').value=difficulty;
+};
+$('restart').onclick=()=>startMode('endless',endlessVariation);
+function selectEndlessVariation(variation){
+ endlessVariation=variation;
+ const descriptions={classic:'Classic Run: one stat at a time, with categories rotating as you play.',sweep:'Stat Sweep: five categories appear together. Pick the player who leads in more categories.',time:'Time Attack: you have 45 seconds to answer as many comparisons as possible.'};
+ document.querySelectorAll('[data-variation]').forEach(button=>{
+  const selected=button.dataset.variation===variation;
+  button.classList.toggle('selected',selected);
+  button.setAttribute('aria-pressed',String(selected));
+ });
+ $('variation-description').textContent=descriptions[variation];
+ $('start-variation').textContent='START '+({classic:'CLASSIC RUN',sweep:'STAT SWEEP',time:'TIME ATTACK'})[variation]+' →';
+ renderPlayerStats();
+}
+document.querySelectorAll('[data-variation]').forEach(button=>button.addEventListener('click',()=>selectEndlessVariation(button.dataset.variation)));
+$('start-variation').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message||'Could not start this game mode. Please try again.'));
+$('daily-button').onclick=()=>{if(hasPlayedDaily())showDailyLocked();else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
+$('locked-endless').onclick=()=>{$('daily-locked').classList.add('hidden');$('endless-variation-wrap').scrollIntoView({behavior:'smooth',block:'center'})};
+selectEndlessVariation('classic');renderPlayerStats();$('share').onclick=shareResult;$('retry').onclick=loadPlayers;
+loadPlayers();
+</script>
+</body></html>
