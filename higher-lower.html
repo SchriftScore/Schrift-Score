@@ -25,6 +25,54 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
 .stat-chip{border:1px solid #2b3c57;background:#101a2a;border-radius:12px;padding:8px 10px}
 @keyframes pop{0%{transform:scale(.86);opacity:.2}65%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}.reveal{animation:pop .35s ease-out}
 @keyframes pulse{50%{opacity:.55}}.timer-low{color:#fb7185;animation:pulse .8s infinite}
+
+/* Mobile-first refinements */
+@media(max-width:640px){
+ html{scroll-padding-top:12px}
+ body{overflow-x:hidden;-webkit-text-size-adjust:100%;padding-bottom:env(safe-area-inset-bottom)}
+ header>div{padding:12px 14px;gap:8px}
+ header a:first-child{font-size:14px;line-height:1.2}
+ header a:last-child{font-size:10px;white-space:nowrap}
+ main{padding-left:12px;padding-right:12px;padding-bottom:calc(3rem + env(safe-area-inset-bottom))}
+ .grid-glow{border-radius:0 0 22px 22px;padding:26px 12px 24px}
+ .grid-glow h1{font-size:clamp(30px,9vw,42px);line-height:1.04}
+ .grid-glow .pill{font-size:9px;letter-spacing:.08em}
+ #daily-button{width:100%;min-height:44px;flex:1 1 100%;white-space:normal}
+ section.max-w-5xl>div.mt-5.rounded-xl{flex-wrap:wrap;align-items:stretch}
+ section.max-w-5xl>div.mt-5.rounded-xl>div{width:100%}
+ #endless-variation-wrap{padding:12px}
+ .variation-card{min-height:0;padding:13px!important}
+ #start-variation{min-height:48px}
+ #player-stats-guest{padding:18px 14px}
+ #player-stats-panel{padding:12px}
+ #player-stats-panel .stat-chip{padding:9px 8px}
+ #player-stats-panel .stat-chip .pill{font-size:9px;letter-spacing:.06em}
+ #mode-stats-title{font-size:16px}
+ #player-stats-panel .grid>div:nth-child(5){grid-column:span 2}
+ #personal-best{font-size:20px}
+ #score-count,#streak-count,#round-count{font-size:21px}
+ .player-card{min-height:0!important;border-radius:16px;padding:10px!important;overflow:hidden}
+ .player-card .h-36{height:108px}
+ .player-photo{width:100px;height:108px;filter:drop-shadow(0 5px 10px #0008)}
+ #name-a,#name-b{font-size:clamp(13px,3.9vw,17px);line-height:1.15;min-height:2.3em;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center}
+ #team-a,#team-b{font-size:9px;line-height:1.25;min-height:2.4em;overflow-wrap:anywhere}
+ #stats-a,#stats-b{margin-top:10px;gap:5px}
+ #stats-a>div,#stats-b>div{padding:5px 3px!important;min-width:0;overflow-wrap:anywhere}
+ #value-a,#value-b{font-size:clamp(24px,7vw,32px);line-height:1}
+ .player-card .pill{font-size:8px;letter-spacing:.06em}
+ .player-card .mt-auto{padding-top:12px}
+ #question{font-size:9px;letter-spacing:.07em}
+ #choice-prompt{font-size:17px;line-height:1.25}
+ #feedback{padding:14px}
+ #points-earned{font-size:20px}
+ #continue,#share,#restart,#locked-endless,#retry{min-height:46px}
+ #game-over{padding:20px 14px}
+ #final-score{font-size:42px}
+ #progress{gap:3px}
+ .progress-dot{height:5px;min-width:0}
+ button,a,select{touch-action:manipulation}
+}
+@media(hover:none){.player-card:hover:not(:disabled){transform:none;box-shadow:none;border-color:#2a3c59}.variation-card:hover{border-color:#2a3c59;background:#0c111d}}
 </style>
 </head>
 <body class="min-h-screen">
@@ -41,7 +89,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
   <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">Know the players. Know the numbers. Prove it.</p>
  </section>
  <section class="max-w-5xl mx-auto -mt-1">
-  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
+  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="w-full sm:w-auto shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
   <div class="grid sm:grid-cols-2 gap-2 mt-3">
    <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">CATEGORY · ROTATES EVERY ROUND</span><div id="daily-category" class="text-sm font-black text-white">A different stat each round</div></div>
    <label class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">DIFFICULTY</span><select id="difficulty" class="w-full bg-[#0c111d] text-white text-sm font-bold outline-none" style="color-scheme:dark"><option value="rookie">Rookie</option><option value="allstar">All-Star · harder matchups + 1.25×</option></select></label>
