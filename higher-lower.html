@@ -115,7 +115,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
  </section>
  <section class="max-w-5xl mx-auto -mt-1">
  <div id="battle-menu">
-  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="w-full sm:w-auto shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
+  <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" aria-controls="daily-locked" aria-expanded="false" type="button" class="w-full sm:w-auto shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
   <div class="grid sm:grid-cols-2 gap-2 mt-3">
    <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">CATEGORY · ROTATES EVERY ROUND</span><div id="daily-category" class="text-sm font-black text-white">A different stat each round</div></div>
    <label class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">DIFFICULTY</span><select id="difficulty" class="w-full bg-[#0c111d] text-white text-sm font-bold outline-none" style="color-scheme:dark"><option value="rookie">Rookie</option><option value="allstar">All-Star · harder matchups + 1.25×</option></select></label>
@@ -149,7 +149,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
   <div class="mt-4 flex items-center justify-between gap-3 text-xs font-mono text-slate-500"><span id="mode-description">TODAY'S SHARED CHALLENGE</span><span id="lives-label" class="text-rose-300 hidden">♥ ♥ ♥</span><span id="timer-label" class="text-amber-300 hidden">01:00</span></div>
   <div id="progress" class="flex gap-1.5 mt-2"></div></div>
   <div id="loading" class="text-center py-20 text-slate-400">Loading the current NBA player pool…</div>
-  <div id="daily-locked" class="hidden mt-5 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-6 text-center"><div class="text-3xl">🏆</div><div class="pill text-amber-300 mt-3">DAILY CHALLENGE COMPLETE</div><h2 class="text-2xl font-black text-white mt-2">You already played today.</h2><p id="daily-locked-detail" class="text-sm text-slate-400 mt-2">Your Daily 20 attempt is recorded. Come back tomorrow for a new challenge, or play Endless Mode.</p><button id="locked-endless" class="mt-5 px-6 py-3 rounded-xl bg-sky-400 text-slate-950 font-black text-sm">PLAY ENDLESS →</button></div>
+  <div id="daily-locked" class="hidden mt-5 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-6 text-center"><div class="text-3xl">🏆</div><div class="pill text-amber-300 mt-3">DAILY CHALLENGE COMPLETE</div><h2 class="text-2xl font-black text-white mt-2">You already played today.</h2><p id="daily-locked-detail" class="text-sm text-slate-400 mt-2">Your Daily 20 attempt is recorded. Come back tomorrow for a new challenge, or play Endless Mode.</p><button id="close-daily-result" type="button" class="mt-5 mr-2 px-5 py-3 rounded-xl border border-court-border text-slate-300 font-bold text-sm">CLOSE RESULTS</button><button id="locked-endless" class="mt-5 px-6 py-3 rounded-xl bg-sky-400 text-slate-950 font-black text-sm">PLAY ENDLESS →</button></div>
   <div id="error" class="hidden text-center py-12 px-5 rounded-2xl border border-rose-500/30 bg-rose-500/5"><div class="text-rose-400 font-bold">Couldn’t load the player pool.</div><p id="error-detail" class="text-sm text-slate-400 mt-2"></p><button id="retry" class="mt-4 px-4 py-2 bg-court-800 rounded-lg text-sm font-bold">TRY AGAIN</button></div>
   <div id="game" class="hidden mt-5">
    <div class="flex items-center justify-center gap-3 mb-4"><span class="h-px bg-court-border flex-1"></span><span id="question" class="pill text-slate-300 text-center">WHO HAS THE HIGHER SCHRIFT SCORE?</span><span class="h-px bg-court-border flex-1"></span></div>
@@ -364,7 +364,7 @@ async function startMode(nextMode='daily',variation='classic'){
  category='total';
  $('daily-category').textContent='Stats rotate throughout the Daily 20';
  $('mode-description').textContent=mode==='daily'?'TODAY’S SHARED 20-MATCHUP CHALLENGE':({classic:'ENDLESS · CLASSIC RUN',sweep:'ENDLESS · STAT SWEEP',time:'ENDLESS · TIME ATTACK'})[endlessVariation];
- $('run-hud').classList.remove('hidden');$('game-over').classList.add('hidden');$('game').classList.remove('hidden');$('error').classList.add('hidden');$('daily-locked').classList.add('hidden');$('difficulty').disabled=true;
+ $('run-hud').classList.remove('hidden');$('game-over').classList.add('hidden');$('game').classList.remove('hidden');$('error').classList.add('hidden');closeDailyResult();$('difficulty').disabled=true;
  $('question').classList.remove('hidden');$('card-a').classList.remove('hidden');$('card-b').classList.remove('hidden');$('round-tag').classList.remove('hidden');$('choice-prompt').parentElement.classList.remove('hidden');
  if(mode==='endless'&&endlessVariation==='time'){timer=45;$('timer-label').classList.remove('hidden');$('timer-label').textContent='00:45';timerId=setInterval(()=>{timer--; $('timer-label').textContent='00:'+String(Math.max(timer,0)).padStart(2,'0');if(timer<=10)$('timer-label').classList.add('timer-low');if(timer<=0){stopTimer();finish('timeUp')}},1000)}
  if(sequence.length<(mode==='daily'?40:200)){showError('There are not enough qualified players to build today’s 20 matchups.');return}
@@ -376,7 +376,7 @@ async function startMode(nextMode='daily',variation='classic'){
 }
 function showError(message){$('run-hud').classList.add('hidden');document.body.classList.remove('mobile-playing');$('loading').classList.add('hidden');$('game').classList.add('hidden');$('error').classList.remove('hidden');$('error-detail').textContent=message}
 async function loadPlayers(){
- poolReady=false;$('daily-button').disabled=true;$('start-variation').disabled=true;
+ poolReady=false;closeDailyResult();$('daily-button').disabled=true;$('start-variation').disabled=true;
  $('loading').classList.remove('hidden');$('error').classList.add('hidden');$('game').classList.add('hidden');
  try{
   const res=await fetch('/api/nba-analytics',{cache:'no-store'});const data=await res.json();
@@ -457,12 +457,13 @@ async function loadAccountStats(){
  }catch(e){signedInUser=null;renderPlayerStats();$('save-status').textContent='Account save status unavailable. Sign in to view your Player Battle stats.';}
 }
 function hasPlayedDaily(){const local=records.dailyRuns?.[todayKey()+'_daily'];return !!(local?.completed||Number(local?.questions)>0||accountDailyRun?.completed||Number(accountDailyRun?.questions)>0||Number(accountDailyRun?.correct)>0)}
+function closeDailyResult(){$('daily-locked').classList.add('hidden');$('daily-button').setAttribute('aria-expanded','false');if(hasPlayedDaily())$('daily-button').textContent='VIEW TODAY’S DAILY RESULT →';}
 function showDailyLocked(){stopTimer();$('run-hud').classList.add('hidden');document.body.classList.remove('mobile-playing');
  mode='daily';finished=true;$('loading').classList.add('hidden');$('game').classList.add('hidden');$('daily-locked').classList.remove('hidden');
  const prior=records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun;
  if((prior?.completed||Number(prior?.questions)>0)&&prior.score!=null)$('daily-locked-detail').textContent='Your score today was '+prior.score+' points. Come back tomorrow for a new challenge, or play Endless Mode.';
  else $('daily-locked-detail').textContent='You already started today’s Daily 20 attempt. Your one attempt is reserved for today. Come back tomorrow, or play Endless Mode.';
- $('difficulty').disabled=false;$('daily-button').textContent='VIEW TODAY’S DAILY RESULT →';$('mode-description').textContent='DAILY RUN COMPLETE';
+ $('difficulty').disabled=false;$('daily-button').textContent='HIDE TODAY’S DAILY RESULT ↑';$('daily-button').setAttribute('aria-expanded','true');$('mode-description').textContent='DAILY RUN COMPLETE';
 }
 async function saveAccountStats(questionCount){
  if(!signedInUser)return;
@@ -513,8 +514,9 @@ function selectEndlessVariation(variation){
 }
 document.querySelectorAll('[data-variation]').forEach(button=>button.addEventListener('click',()=>selectEndlessVariation(button.dataset.variation)));
 $('start-variation').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message||'Could not start this game mode. Please try again.'));
-$('daily-button').onclick=()=>{if(hasPlayedDaily())showDailyLocked();else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
-$('locked-endless').onclick=()=>{$('daily-locked').classList.add('hidden');$('difficulty').disabled=false;$('endless-variation-wrap').scrollIntoView({behavior:'smooth',block:'center'})};
+$('daily-button').onclick=()=>{if(starting||!poolReady)return;if(hasPlayedDaily()){if($('daily-locked').classList.contains('hidden'))showDailyLocked();else closeDailyResult();}else startMode('daily').catch(error=>showError(error.message||'Could not start Daily 20. Please try again.'))};
+$('close-daily-result').onclick=closeDailyResult;
+$('locked-endless').onclick=()=>{closeDailyResult();$('difficulty').disabled=false;$('endless-variation-wrap').scrollIntoView({behavior:'smooth',block:'center'})};
 selectEndlessVariation('classic');renderPlayerStats();$('share').onclick=shareResult;$('retry').onclick=loadPlayers;
 loadPlayers();
 </script>
