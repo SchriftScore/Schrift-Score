@@ -5,7 +5,7 @@ export default async function handler(req, res) {
   const date = String(req.query?.date || '');
 if (!/^\d{8}$/.test(date)) return res.status(400).json({ error: 'Use date=YYYYMMDD.' });
   const getJson = async (url) => {
-    const response = await fetch(url, { headers: { 'User-Agent': 'SchriftScore/1.0' } });
+    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Upstream returned HTTP ${response.status}`);
     return response.json();
   };
@@ -22,7 +22,7 @@ if (!/^\d{8}$/.test(date)) return res.status(400).json({ error: 'Use date=YYYYMM
       const teams = comp.competitors || [];
       const away = teams.find(t => t.homeAway === 'away') || teams[0];
       const home = teams.find(t => t.homeAway === 'home') || teams[1];
-      const data = await getJson(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${event.id}`);
+      let data; try { data = await getJson(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${event.id}`); } catch (error) { console.error('Box score unavailable', event.id, error.message); data = {}; }
       const players = [];
       (data.boxscore?.players || []).forEach(teamBlock => {
         const teamAbbr = teamBlock.team?.abbreviation || '';
@@ -34,7 +34,7 @@ if (!/^\d{8}$/.test(date)) return res.status(400).json({ error: 'Use date=YYYYMM
               const i = labels.indexOf(key);
               return i >= 0 ? score(vals[i]) : 0;
             };
-            if (!row.athlete) return;
+            if (!row.athlete || row.didNotPlay || row.inactive) return;
             const p = {
               name: row.athlete.displayName || row.athlete.shortName || 'Player',
               tm: teamAbbr,
@@ -51,10 +51,11 @@ if (!/^\d{8}$/.test(date)) return res.status(400).json({ error: 'Use date=YYYYMM
         eventId: event.id, dateKey: date, box: players
       };
     }));
-    if (!games.length) return res.status(404).json({ error: 'No completed NBA games were returned for this date.' });
-    if (games.some(g => !g.box.length)) return res.status(502).json({ error: 'At least one box score was incomplete; refusing to show partial or misleading results.' });
-    return res.status(200).json({ date, games });
+    const partial = games.some(g => !g.box.length);
+    if (partial) res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ date, games, partial });
   } catch (error) {
+    res.setHeader('Cache-Control', 'no-store');
     console.error('SchriftScore NBA API error:', error);
     return res.status(502).json({ error: 'The upstream NBA scoreboard or box-score feed is temporarily unavailable.' });
   }
