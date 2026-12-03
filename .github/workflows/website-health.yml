@@ -2,17 +2,19 @@ name: Website health
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: '30 13 * * *'
 permissions:
   contents: read
 concurrency:
-  group: website-health
+  group: website-health-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   production-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
