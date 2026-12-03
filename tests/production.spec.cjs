@@ -98,3 +98,87 @@ test('Daily difficulty gap target with actual player pool',async({page},testInfo
  await testInfo.attach('difficulty-gap-measurement',{body:JSON.stringify(measures),contentType:'application/json'});
  expect(measures.ratio).toBeGreaterThanOrEqual(.70);expect(measures.ratio).toBeLessThanOrEqual(.90);
 });
+
+test('simulated account sync: lost response retry, fresh browser, independent runs and account isolation',async({browser})=>{
+ test.setTimeout(120000);
+ const runs=new Map(),daily=new Map(),contexts=[];
+ const accountA='e5010000-0000-4000-8000-000000000001',accountB='e5010000-0000-4000-8000-000000000002';
+ const fixture=Array.from({length:30},(_,i)=>({name:'Audit Player '+i,gp:20,team:'TEST',total:10+i,ppg:3+i,rpg:1+i/3,apg:1+i/5,spg:.1+i/20,bpg:.1+i/30}));
+ async function device(uid){
+  const context=await browser.newContext();contexts.push(context);
+  const state={uid,failAfterCommit:false,failBeforeCommit:false};
+  await context.route('**/api/nba-analytics',r=>r.fulfill({json:{players:fixture}}));
+  await context.route('**/plus-auth.js',r=>r.fulfill({contentType:'application/javascript',body:`
+   const mockRequest=async payload=>{const r=await fetch('/__battle_test_db__',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return r.json()};
+   const mockClient={auth:{getUser:()=>mockRequest({op:'user'})},rpc:(fn,args)=>mockRequest({op:'rpc',fn,args}),from:table=>{
+    const q={table,op:'select',filters:{},offset:0,limit:500};
+    const builder={select:()=>builder,eq:(k,v)=>{q.filters[k]=v;return builder},order:()=>builder,range:(a,b)=>{q.offset=a;q.limit=b-a+1;return builder},maybeSingle:()=>mockRequest({...q,single:true}),insert:row=>mockRequest({op:'insert',table,row}),then:(resolve,reject)=>mockRequest(q).then(resolve,reject)};
+    return builder;
+   }};
+   window.SchriftScoreAuth={ready:Promise.resolve(),getClient:()=>mockClient};
+  `}));
+  await context.route('**/__battle_test_db__',async route=>{
+   const q=route.request().postDataJSON(),id=state.uid;let data=null,error=null;
+   const owned=[...runs.values()].filter(r=>r.user_id===id);
+   if(q.op==='user')data={user:{id,is_anonymous:false}};
+   else if(q.op==='select'){
+    if(q.table==='player_battle_runs')data=owned.slice(q.offset,q.offset+q.limit);
+    else if(q.table==='player_battle_legacy')data=[];
+    else if(q.table==='player_battle_stats')data={total_runs:owned.length};
+    else if(q.table==='player_battle_daily_runs')data=daily.get(id+'|'+q.filters.challenge_date)||null;
+   }else if(q.op==='insert'&&q.table==='player_battle_daily_runs'){
+    daily.set(id+'|'+q.row.challenge_date,q.row);
+   }else if(q.op==='rpc'&&q.fn==='save_battle_run_v2'){
+    const a=q.args,k=id+'|'+a.p_run_id;
+    if(state.failBeforeCommit){state.failBeforeCommit=false;error={message:'Simulated disconnected request'};}
+    else{
+     if(runs.has(k))data='already_saved';
+     else{runs.set(k,{user_id:id,run_id:a.p_run_id,mode:a.p_mode,difficulty:a.p_difficulty,score:a.p_score,correct:a.p_correct,questions:a.p_questions,best_streak:a.p_best_streak});data='saved';}
+     if(state.failAfterCommit){state.failAfterCommit=false;data=null;error={message:'Simulated lost response after commit'};}
+    }
+   }else error={message:'Unexpected test operation: '+q.op+' '+q.table};
+   await route.fulfill({json:{data,error}});
+  });
+  const page=await context.newPage();
+  await page.goto(base+'/higher-lower.html',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('#start-variation')).toBeEnabled({timeout:60000});
+  await expect(page.locator('#save-status')).toContainText('All completed runs synced',{timeout:15000});
+  return {page,state};
+ }
+ async function complete(page){
+  await page.locator('#start-variation').click();await expect(page.locator('#card-a')).toBeVisible();
+  await page.evaluate(()=>{choose(Number(currentA[category])>Number(currentB[category])?'a':'b');advance();choose(Number(currentA[category])>Number(currentB[category])?'b':'a');});
+  await expect(page.locator('#final-correct')).toHaveText('1/2');
+ }
+ try{
+  const a=await device(accountA),b=await device(accountA);
+  a.state.failAfterCommit=true;
+  await complete(a.page);
+  await expect.poll(()=>a.page.evaluate(()=>pendingRuns().length)).toBe(1);
+  await expect.poll(()=>runs.size).toBe(1);
+  await a.page.reload();await expect(a.page.locator('#save-status')).toContainText('All completed runs synced',{timeout:15000});
+  expect(await a.page.evaluate(()=>pendingRuns().length)).toBe(0);expect(runs.size).toBe(1);
+  b.state.failBeforeCommit=true;
+  await complete(b.page);
+  await expect.poll(()=>b.page.evaluate(()=>pendingRuns().length)).toBe(1);
+  await expect(b.page.locator('#save-status')).toContainText('queued');
+  await b.page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await expect.poll(()=>runs.size).toBe(2);
+  await expect.poll(()=>b.page.evaluate(()=>pendingRuns().length)).toBe(0);
+  await expect(b.page.locator('#mode-games')).toHaveText('2');
+  const fresh=await device(accountA);
+  await expect(fresh.page.locator('#mode-games')).toHaveText('2');
+  await expect(fresh.page.locator('#mode-correct')).toHaveText('2');
+  await Promise.all([complete(a.page),complete(b.page)]);
+  await expect.poll(()=>runs.size).toBe(4);
+  await expect.poll(()=>a.page.evaluate(()=>pendingRuns().length)).toBe(0);
+  await expect.poll(()=>b.page.evaluate(()=>pendingRuns().length)).toBe(0);
+  const after=await device(accountA);await expect(after.page.locator('#mode-games')).toHaveText('4');
+  a.state.uid=accountB;await a.page.reload();
+  await expect(a.page.locator('#save-status')).toContainText('All completed runs synced',{timeout:15000});
+  await expect(a.page.locator('#mode-games')).toHaveText('0');
+  await complete(a.page);
+  await expect(a.page.locator('#mode-games')).toHaveText('1');
+  const final=await device(accountA);await expect(final.page.locator('#mode-games')).toHaveText('4');
+ }finally{await Promise.all(contexts.map(c=>c.close()))}
+});
