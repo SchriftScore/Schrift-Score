@@ -135,7 +135,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
      <div class="stat-chip"><div class="pill text-slate-500">PERSONAL BEST</div><div id="mode-best" class="font-mono font-black text-xl text-sky-300 mt-1">0</div></div>
      <div class="stat-chip"><div class="pill text-slate-500">BEST STREAK</div><div id="mode-streak" class="font-mono font-black text-xl mt-1">0</div></div>
     </div>
-    <details id="legacy-recovery" class="mt-3 text-xs text-slate-500"><summary class="cursor-pointer">Recover older device-only stats (optional)</summary><button id="import-legacy" type="button" class="mt-2 rounded-lg border border-court-border px-3 py-3 text-xs font-bold text-slate-300">RECOVER OLDER STATS</button></details><p id="stats-source" class="text-[10px] text-slate-500 mt-2">Your stats are available while signed in.</p>
+    <p id="stats-source" class="text-[10px] text-slate-500 mt-2">Your stats are available while signed in.</p>
    </section>
   </div>
   <button id="mobile-menu" type="button" class="hidden w-full rounded-lg border border-court-border text-slate-300 font-bold text-sm py-3 mt-2">← GAME OPTIONS</button>
@@ -212,7 +212,6 @@ async function syncRuns(){if(!signedInUser||syncing)return;syncing=true;const ui
 window.addEventListener('online',()=>syncRuns().catch(()=>{}));
 window.addEventListener('focus',()=>syncRuns().catch(()=>{}));
 setInterval(()=>{if(signedInUser&&pendingRuns().some(r=>r.user_id===signedInUser.id))syncRuns().catch(()=>{})},15000);
-$('import-legacy').onclick=async()=>{if(!signedInUser||syncing)return;if(!confirm('Import older statistics from this browser only if they belong to your account. Already imported mode totals will not be imported again. Continue?'))return;const sb=window.SchriftScoreAuth.getClient(),uid=signedInUser.id;try{await syncRuns();const rows=[];for(const k of ['daily_rookie','daily_allstar',...['classic','sweep','time'].flatMap(v=>['rookie','allstar'].map(d=>'endless_'+v+'_'+d))]){const a=records[k]||{},b=accountModes[k]||{};const games=Math.max(0,(Number(a.games)||0)-(Number(b.games)||0)),questions=Math.max(0,(Number(a.total_questions)||0)-(Number(b.total_questions)||0)),correct=Math.min(questions,Math.max(0,(Number(a.total_correct)||0)-(Number(b.total_correct)||0)));if(games||Number(a.best)>Number(b.best||0))rows.push({user_id:uid,mode_key:k,games,total_questions:questions,total_correct:correct,best:Number(a.best)||0,best_streak:Number(a.best_streak)||0});}for(const row of rows){const res=await sb.from('player_battle_legacy').insert(row);if(res.error&&res.error.code!=='23505')throw res.error;}await syncRuns();$('save-status').textContent='Older device statistics import complete.';}catch(e){$('save-status').textContent='Import failed. Please try again.'}};
 function saveRecords(){try{localStorage.setItem(STORE,JSON.stringify(records))}catch(e){}}
 function stopTimer(){if(timerId){clearInterval(timerId);timerId=null}if(advanceTimer){clearTimeout(advanceTimer);advanceTimer=null}}
 function renderPlayerStats(){
@@ -339,7 +338,7 @@ let poolReady=false,starting=false;
 async function startMode(nextMode='daily',variation='classic'){
  if(!poolReady||starting)return;
  starting=true;try{
- if(nextMode!=='endless'&&hasPlayedDaily())return;
+ if(nextMode!=='endless'&&hasPlayedDaily()){showDailyLocked();return;}
  stopTimer();mode=nextMode==='endless'?'endless':'daily';endlessVariation=variation;round=0;score=0;correct=0;streak=0;bestStreak=0;lives=3;timer=60;finished=false;history=[];
  category='total';difficulty=$('difficulty').value;
  sequence=mode==='daily'?buildDaily():buildEndless();
@@ -385,7 +384,7 @@ async function loadPlayers(){
   if(data.dataQuality?.partial)throw new Error('The NBA feed is currently incomplete. Try again after the next data refresh.');
   players=data.players.filter(p=>p.name&&Number.isFinite(Number(p.total))&&Number(p.gp)>0&&['ppg','rpg','apg','spg','bpg'].every(k=>Number.isFinite(Number(p[k]))));
   if(players.length<12)throw new Error('Not enough qualified players are available yet.');
-  await loadAccountStats();poolReady=true;$('daily-button').disabled=false;$('start-variation').disabled=false;$('loading').classList.add('hidden');if(hasPlayedDaily())showDailyLocked();
+  await loadAccountStats();poolReady=true;$('daily-button').disabled=false;$('start-variation').disabled=false;$('loading').classList.add('hidden');if(hasPlayedDaily())$('daily-button').textContent='VIEW TODAY’S DAILY RESULT →';
  }catch(e){showError(e.message||'Unknown error.')}
 }
 function choose(choice){
