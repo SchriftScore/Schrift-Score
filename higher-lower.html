@@ -198,7 +198,7 @@ let records={};
 try{records=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){records={}}
 function todayKey(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
-function shuffle(list,seed){let a=list.slice(),x=seed||1;for(let i=a.length-1;i>0;i--){x=(Math.imul(x,1664525)+1013904223)>>>0;let j=x%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function shuffle(list,seed){let a=list.slice(),x=seed||1;for(let i=a.length-1;i>0;i--){x=(Math.imul(x,1664525)+1013904223)>>>0;let j=Math.floor(x/4294967296*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function value(p){return Number(p[category]??0)}
 function formatted(p){return value(p).toFixed(CATEGORIES[category].digits)}
 function safe(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -334,7 +334,10 @@ function buildDaily(){
  }
  return sequenceOut;
 }
+let poolReady=false,starting=false;
 async function startMode(nextMode='daily',variation='classic'){
+ if(!poolReady||starting)return;
+ starting=true;try{
  if(nextMode!=='endless'&&hasPlayedDaily())return;
  stopTimer();mode=nextMode==='endless'?'endless':'daily';endlessVariation=variation;round=0;score=0;correct=0;streak=0;bestStreak=0;lives=3;timer=60;finished=false;history=[];
  category='total';difficulty=$('difficulty').value;
@@ -369,10 +372,11 @@ async function startMode(nextMode='daily',variation='classic'){
  document.body.classList.add("mobile-playing");
  renderRound();
  if(matchMedia("(max-width:640px)").matches)window.scrollTo(0,0);
-
+ }finally{starting=false}
 }
 function showError(message){document.body.classList.remove('mobile-playing');$('loading').classList.add('hidden');$('game').classList.add('hidden');$('error').classList.remove('hidden');$('error-detail').textContent=message}
 async function loadPlayers(){
+ poolReady=false;$('daily-button').disabled=true;$('start-variation').disabled=true;
  $('loading').classList.remove('hidden');$('error').classList.add('hidden');$('game').classList.add('hidden');
  try{
   const res=await fetch('/api/nba-analytics',{cache:'no-store'});const data=await res.json();
@@ -380,11 +384,11 @@ async function loadPlayers(){
   if(data.dataQuality?.partial)throw new Error('The NBA feed is currently incomplete. Try again after the next data refresh.');
   players=data.players.filter(p=>p.name&&Number.isFinite(Number(p.total))&&Number(p.gp)>0&&['ppg','rpg','apg','spg','bpg'].every(k=>Number.isFinite(Number(p[k]))));
   if(players.length<12)throw new Error('Not enough qualified players are available yet.');
-  $('loading').classList.add('hidden');await loadAccountStats();if(hasPlayedDaily())showDailyLocked();
+  await loadAccountStats();poolReady=true;$('daily-button').disabled=false;$('start-variation').disabled=false;$('loading').classList.add('hidden');if(hasPlayedDaily())showDailyLocked();
  }catch(e){showError(e.message||'Unknown error.')}
 }
 function choose(choice){
- if(answered||finished)return;answered=true;$('difficulty').disabled=true;
+ if(answered||finished||!currentA||!currentB||starting)return;answered=true;$('difficulty').disabled=true;
  const eps=0.000001;
  const sweepCats=mode==='endless'&&endlessVariation==='sweep'?roundCategories.slice(round*5,round*5+5):[category];
  const winsA=sweepCats.filter(k=>Number(currentA[k])>Number(currentB[k])+eps).length;
@@ -486,6 +490,7 @@ $('continue').onclick=advance;
 
 
 $('difficulty').onchange=()=>{
+ if(!currentA||finished){difficulty=$('difficulty').value;return;}
  if(round===0&&!history.length&&!answered&&!finished){
   difficulty=$('difficulty').value;
   if(mode==='daily'){
@@ -493,7 +498,7 @@ $('difficulty').onchange=()=>{
   }else updateStats();
  }else $('difficulty').value=difficulty;
 };
-$('restart').onclick=()=>startMode('endless',endlessVariation);
+$('restart').onclick=()=>startMode('endless',endlessVariation).catch(error=>showError(error.message));
 function selectEndlessVariation(variation){
  endlessVariation=variation;
  const descriptions={classic:'Classic Run: one stat at a time, with categories rotating as you play.',sweep:'Stat Sweep: five categories appear together. Pick the player who leads in more categories.',time:'Time Attack: you have 45 seconds to answer as many comparisons as possible.'};
