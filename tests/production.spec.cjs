@@ -17,3 +17,84 @@ for(const [name,viewport] of [['desktop',{width:1440,height:900}],['phone',{widt
  await expect(page.locator('#start-variation')).toBeEnabled({timeout:60000});await page.locator('#start-variation').click();await expect(page.locator('#card-a')).toBeVisible({timeout:30000});await expect(page.locator('#card-b')).toBeVisible();await page.locator('#card-a').click();expect(errors).toEqual([]);await context.close();
  });
 }
+
+async function isolatedBattle(page){
+ await page.route('**/plus-auth.js',route=>route.fulfill({contentType:'application/javascript',body:"window.SchriftScoreAuth={ready:Promise.resolve(),getClient:()=>({auth:{getUser:async()=>({data:{user:null}})}})};"}));
+ const response=await page.goto(base+'/higher-lower.html',{waitUntil:'domcontentloaded'});
+ expect(response.ok()).toBeTruthy();
+ await expect(page.locator('#start-variation')).toBeEnabled({timeout:60000});
+}
+async function playPerfect(page,count){
+ return page.evaluate(count=>{
+  const expected=[];
+  for(let i=0;i<count;i++){
+   if(finished||round!==i)throw new Error('Unexpected round '+round);
+   const cats=mode==='endless'&&endlessVariation==='sweep'?roundCategories.slice(i*5,i*5+5):[roundCategories[i]];
+   const wa=cats.filter(k=>Number(currentA[k])>Number(currentB[k])+1e-6).length;
+   const wb=cats.filter(k=>Number(currentB[k])>Number(currentA[k])+1e-6).length;
+   if(wa===wb)throw new Error('Tied matchup');
+   const gap=cats.reduce((sum,k)=>sum+Math.abs(Number(currentA[k])-Number(currentB[k]))/Math.max(Math.abs(Number(currentA[k])),Math.abs(Number(currentB[k])),.5),0)/cats.length;
+   const points=Math.round((100+Math.round((1-Math.min(gap,1))*100)+Math.min(i*15,75))*(difficulty==='allstar'?1.25:1)*((i+1)%5===0?2:1));
+   const choice=wa>wb?'a':'b';expected.push({choice,points});
+   choose(choice);
+   if(history[i]?.points!==points||!history[i]?.won)throw new Error('Incorrect scoring at round '+(i+1));
+   advance();
+  }
+  return {score,correct,finished,expected:expected.reduce((sum,x)=>sum+x.points,0),left:expected.filter(x=>x.choice==='a').length,stored:JSON.parse(localStorage.getItem(STORE)||'{}')[recordKey()]};
+ },count);
+}
+for(const difficulty of ['rookie','allstar']){
+ test('Daily 20 full run, balance, persistence and reset: '+difficulty,async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-04T04:59:00Z'));
+  await isolatedBattle(page);
+  await expect(page.locator('#daily-locked')).toBeHidden();
+  await page.locator('#difficulty').selectOption(difficulty);
+  await page.locator('#daily-button').click();
+  await expect(page.locator('#card-a')).toBeVisible();
+  const result=await playPerfect(page,20);
+  expect(result.finished).toBe(true);expect(result.correct).toBe(20);expect(result.left).toBe(10);expect(result.score).toBe(result.expected);expect(result.stored.games).toBe(1);
+  await expect(page.locator('#final-correct')).toHaveText('20/20');
+  await page.reload();await expect(page.locator('#start-variation')).toBeEnabled({timeout:60000});
+  await expect(page.locator('#daily-locked')).toBeHidden();
+  await page.locator('#daily-button').click();await expect(page.locator('#daily-locked')).toBeVisible();
+  await page.locator('#close-daily-result').click();await expect(page.locator('#daily-locked')).toBeHidden();
+  expect(await page.evaluate(()=>hasPlayedDaily())).toBe(true);
+  await page.clock.setFixedTime(new Date('2026-12-04T05:01:00Z'));
+  await page.reload();await expect(page.locator('#daily-button')).toBeEnabled({timeout:60000});
+  expect(await page.evaluate(()=>hasPlayedDaily())).toBe(false);
+  await expect(page.locator('#daily-button')).toHaveText('PLAY DAILY 20 →');
+ });
+ for(const variation of ['classic','sweep']){
+  test('Endless full run and balance: '+variation+' '+difficulty,async({page})=>{
+   await isolatedBattle(page);await page.locator('#difficulty').selectOption(difficulty);
+   await page.locator('[data-variation="'+variation+'"]').click();await page.locator('#start-variation').click();
+   await expect(page.locator('#card-a')).toBeVisible();
+   const result=await playPerfect(page,100);
+   expect(result.finished).toBe(true);expect(result.correct).toBe(100);expect(result.left).toBe(50);
+   expect(result.score).toBe(result.expected);expect(result.stored.games).toBe(1);expect(result.stored.total_correct).toBe(100);
+   await expect(page.locator('#final-correct')).toHaveText('100/100');
+   await page.evaluate(()=>finish('endlessDone'));
+   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE))[recordKey()].games)).toBe(1);
+  });
+ }
+ test('Time Attack expiry and saved result: '+difficulty,async({page})=>{
+  await page.clock.install();await isolatedBattle(page);await page.locator('#difficulty').selectOption(difficulty);
+  await page.locator('[data-variation="time"]').click();await page.locator('#start-variation').click();await expect(page.locator('#card-a')).toBeVisible();
+  await playPerfect(page,1);
+  await page.clock.runFor(46000);
+  await expect(page.locator('#final-title')).toHaveText('TIME EXPIRED');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE))[recordKey()].games)).toBe(1);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE))[recordKey()].total_correct)).toBe(1);
+ });
+}
+test('Daily difficulty gap target with actual player pool',async({page},testInfo)=>{
+ await isolatedBattle(page);
+ const measures=await page.evaluate(()=>{
+  const avg=(seq,cats)=>cats.reduce((sum,k,i)=>{const a=Number(seq[2*i][k]),b=Number(seq[2*i+1][k]);return sum+Math.abs(a-b)/Math.max(Math.abs(a),Math.abs(b),1)},0)/cats.length;
+  difficulty='rookie';const r=buildDaily(),rookie=avg(r,roundCategories);
+  difficulty='allstar';const a=buildDaily(),allstar=avg(a,roundCategories);
+  return {rookie,allstar,ratio:allstar/rookie};
+ });
+ await testInfo.attach('difficulty-gap-measurement',{body:JSON.stringify(measures),contentType:'application/json'});
+ expect(measures.ratio).toBeGreaterThanOrEqual(.70);expect(measures.ratio).toBeLessThanOrEqual(.90);
+});
