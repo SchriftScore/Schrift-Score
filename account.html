@@ -68,6 +68,7 @@
           </div>
           <p class="text-xs text-slate-500 mt-3">Checkout is handled securely by Stripe. Plus turns on only after Stripe confirms the subscription.</p>
         </div>
+        <details class="mt-6 border-t border-slate-800 pt-5"><summary class="cursor-pointer font-bold text-sm text-slate-300">Player Battle data recovery</summary><p class="text-xs text-slate-400 mt-3">New signed-in games save automatically. This optional recovery is only for older stats stored in this browser that belong to you. Older totals may overlap with account history.</p><button type="button" id="recover-battle-stats" class="mt-3 rounded-lg border border-slate-700 px-4 py-2 text-sm font-bold">Recover older device stats</button><p id="battle-recovery-status" class="text-xs text-slate-400 mt-2" role="status"></p></details>
         <div id="email-confirmation" class="hidden mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">Confirm your email using the link we sent before purchasing Plus.</div>
       </section>
       <div class="mt-7 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
@@ -135,6 +136,36 @@
       if(data.status==='past_due' || data.status==='unpaid') $('manage-wrap').classList.remove('hidden');
       return data;
     }
+    $('recover-battle-stats').addEventListener('click',async()=>{
+      if(!currentUser||currentUser.is_anonymous)return;
+      if(!confirm('Only continue if these older browser statistics belong to you. Recovery estimates the missing totals and can only be performed once per mode.'))return;
+      const button=$('recover-battle-stats'),status=$('battle-recovery-status');button.disabled=true;
+      try{
+        const sb=window.SchriftScoreAuth.getClient(),uid=currentUser.id;
+        const local=JSON.parse(localStorage.getItem('schriftPlayerBattle.v2')||'{}')||{};
+        const pending=JSON.parse(localStorage.getItem('schriftBattlePending')||'[]');
+        if(pending.some(r=>r.user_id===uid))throw new Error('Open Player Battle to finish syncing pending games before recovery.');
+        const totals={};
+        for(let offset=0;;offset+=500){
+          const result=await sb.from('player_battle_runs').select('mode,difficulty,score,correct,questions,best_streak').eq('user_id',uid).order('run_id').range(offset,offset+499);
+          if(result.error)throw result.error;
+          for(const run of result.data){const k=run.mode+'_'+run.difficulty,m=totals[k]||{games:0,total_correct:0,total_questions:0,best:0,best_streak:0};m.games++;m.total_correct+=run.correct;m.total_questions+=run.questions;m.best=Math.max(m.best,run.score);m.best_streak=Math.max(m.best_streak,run.best_streak);totals[k]=m;}
+          if(result.data.length<500)break;
+        }
+        const legacy=await sb.from('player_battle_legacy').select('mode_key').eq('user_id',uid);if(legacy.error)throw legacy.error;
+        const existing=new Set(legacy.data.map(r=>r.mode_key));let imported=0;
+        for(const k of ['daily_rookie','daily_allstar',...['classic','sweep','time'].flatMap(v=>['rookie','allstar'].map(d=>'endless_'+v+'_'+d))]){
+          if(existing.has(k))continue;
+          const a=local[k]||{},b=totals[k]||{};
+          const n=v=>Math.max(0,Math.floor(Number(v)||0));
+          const games=Math.max(0,n(a.games)-n(b.games)),questions=Math.max(0,n(a.total_questions)-n(b.total_questions)),correct=Math.min(questions,Math.max(0,n(a.total_correct)-n(b.total_correct)));
+          if(!games&&n(a.best)<=n(b.best)&&n(a.best_streak)<=n(b.best_streak))continue;
+          const result=await sb.from('player_battle_legacy').insert({user_id:uid,mode_key:k,games,total_questions:questions,total_correct:correct,best:n(a.best),best_streak:n(a.best_streak)});
+          if(result.error&&result.error.code!=='23505')throw result.error;if(!result.error)imported++;
+        }
+        status.textContent=imported?'Older stats recovered. Open Player Battle to view them.':'No additional recoverable stats found.';
+      }catch(e){status.textContent=e.message||'Recovery failed. Please try again.';}finally{button.disabled=false;}
+    });
     $('show-signin').addEventListener('click',()=>setMode('signin'));
     $('show-signup').addEventListener('click',()=>setMode('signup'));
     $('auth-form').addEventListener('submit',async e=>{
