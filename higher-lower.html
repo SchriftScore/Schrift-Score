@@ -233,7 +233,7 @@ const SWEEP_CATEGORIES=['ppg','rpg','apg','spg','bpg'];
 function dailyCategory(){return DAILY_CATEGORIES[hash('SCHRIFT-SCORE-DAILY-CATEGORY|'+todayKey())%DAILY_CATEGORIES.length]}
 function buildEndless(){
  const seed=Date.now(),pool=shuffle(players,hash('SS-ENDLESS-POOL|'+todayKey()+'|'+seed));
- const out=[];roundCategories=[];
+ const out=[];roundCategories=[];const sides=shuffle(Array.from({length:100},(_,i)=>i<50),hash('ENDLESS-SIDES|'+seed));
  const classicCategories=shuffle(DAILY_CATEGORIES,hash('SS-ENDLESS-CATS|'+todayKey()+'|'+seed));
  for(let i=0;i<100;i++){
   const cats=endlessVariation==='sweep'?SWEEP_CATEGORIES.slice():[classicCategories[i%classicCategories.length]];
@@ -264,7 +264,7 @@ function buildEndless(){
   const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:Math.max(0,1-(1-rookieEasyPercentile)*1.25);
   const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
   const pick=candidates[index];
-  roundCategories.push(...cats);out.push(pick.a,pick.b);
+  const wins=(p,q)=>cats.filter(k=>Number(p[k])>Number(q[k])+0.000001).length;roundCategories.push(...cats);out.push(...((wins(pick.a,pick.b)>wins(pick.b,pick.a))===sides[i]?[pick.a,pick.b]:[pick.b,pick.a]));
  }
  return out;
 }
@@ -274,7 +274,7 @@ function buildDaily(){
  const targets=difficulty==='rookie'?rookie:allStar;
  const categoryOrder=shuffle(DAILY_CATEGORIES,hash('SCHRIFT-SCORE-DAILY-STATS|'+todayKey()));
  roundCategories=Array.from({length:20},(_,i)=>categoryOrder[i%categoryOrder.length]);
- const sequenceOut=[],usedPairs=new Set();
+ const sequenceOut=[],usedPairs=new Set();const sides=shuffle(Array.from({length:20},(_,i)=>i<10),hash('DAILY-SIDES|'+todayKey()+'|'+difficulty));
  for(let r=0;r<20;r++){
   const cat=roundCategories[r],seed='SCHRIFT-SCORE-DAILY-20|'+todayKey()+'|'+cat+'|'+difficulty+'|'+r,pairs=[];
   for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++){
@@ -289,8 +289,9 @@ function buildDaily(){
    const candidates=distance===0?[pairs[center]]:[pairs[Math.max(0,center-distance)],pairs[Math.min(pairs.length-1,center+distance)]];
    pick=candidates.find(candidate=>candidate&&!usedPairs.has(candidate.key));
   }
-  if(!pick)break;
-  usedPairs.add(pick.key);sequenceOut.push(pick.a,pick.b);
+  if(!pick&&pairs.length)pick=pairs[center];
+  if(!pick){const fallback=DAILY_CATEGORIES.find(k=>players.some(a=>players.some(b=>Math.abs(Number(a[k])-Number(b[k]))>0.000001)));if(!fallback)break;roundCategories[r]=fallback;const a=players.find(p=>players.some(q=>Math.abs(Number(p[fallback])-Number(q[fallback]))>0.000001));const b=players.find(q=>Math.abs(Number(a[fallback])-Number(q[fallback]))>0.000001);pick={a,b,key:[a.name,b.name].sort().join('|')};}
+  usedPairs.add(pick.key);sequenceOut.push(...((Number(pick.a[roundCategories[r]])>Number(pick.b[roundCategories[r]]))===sides[r]?[pick.a,pick.b]:[pick.b,pick.a]));
  }
  return sequenceOut;
 }
@@ -298,6 +299,8 @@ async function startMode(nextMode='daily',variation='classic'){
  if(nextMode!=='endless'&&hasPlayedDaily())return;
  stopTimer();mode=nextMode==='endless'?'endless':'daily';endlessVariation=variation;round=0;score=0;correct=0;streak=0;bestStreak=0;lives=3;timer=60;finished=false;history=[];
  category='total';difficulty=$('difficulty').value;
+ sequence=mode==='daily'?buildDaily():buildEndless();
+ if(sequence.length<(mode==='daily'?40:200)){showError('There are not enough qualified players to build this run.');return}
  if(mode==='daily'){
   records.dailyRuns=records.dailyRuns||{};
   records.dailyRuns[todayKey()+'_daily']={started:true,completed:false,score:0,correct:0,questions:0,difficulty};
@@ -321,7 +324,6 @@ async function startMode(nextMode='daily',variation='classic'){
  $('mode-description').textContent=mode==='daily'?'TODAY’S SHARED 20-MATCHUP CHALLENGE':({classic:'ENDLESS · CLASSIC RUN',sweep:'ENDLESS · STAT SWEEP',time:'ENDLESS · TIME ATTACK'})[endlessVariation];
  $('game-over').classList.add('hidden');$('game').classList.remove('hidden');$('error').classList.add('hidden');$('daily-locked').classList.add('hidden');$('difficulty').disabled=false;
  $('question').classList.remove('hidden');$('card-a').classList.remove('hidden');$('card-b').classList.remove('hidden');$('round-tag').classList.remove('hidden');$('choice-prompt').parentElement.classList.remove('hidden');
- sequence=mode==='daily'?buildDaily():buildEndless();
  if(mode==='endless'&&endlessVariation==='time'){timer=45;$('timer-label').classList.remove('hidden');$('timer-label').textContent='00:45';timerId=setInterval(()=>{timer--; $('timer-label').textContent='00:'+String(Math.max(timer,0)).padStart(2,'0');if(timer<=10)$('timer-label').classList.add('timer-low');if(timer<=0){stopTimer();finish('timeUp')}},1000)}
  if(sequence.length<(mode==='daily'?40:200)){showError('There are not enough qualified players to build today’s 20 matchups.');return}
  currentA=sequence[0];currentB=sequence[1];
