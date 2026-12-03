@@ -1,0 +1,34 @@
+name: Website health
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '30 13 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: website-health
+  cancel-in-progress: true
+jobs:
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Allow production deployment to settle
+        if: github.event_name == 'push'
+        run: sleep 90
+      - run: npx playwright test tests/production.spec.cjs --workers=1 --retries=1 --timeout=120000 --reporter=list,html
+        env:
+          CI: 'true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-test-report
+          path: playwright-report/
