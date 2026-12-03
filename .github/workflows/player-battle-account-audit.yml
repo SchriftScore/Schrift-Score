@@ -12,13 +12,14 @@ jobs:
     timeout-minutes: 15
     environment: battle-test
     env:
-      BATTLE_TEST_EMAIL_A: ${{ secrets.BATTLE_TEST_EMAIL_A }}
-      BATTLE_TEST_PASSWORD_A: ${{ secrets.BATTLE_TEST_PASSWORD_A }}
-      BATTLE_TEST_EMAIL_B: ${{ secrets.BATTLE_TEST_EMAIL_B }}
-      BATTLE_TEST_PASSWORD_B: ${{ secrets.BATTLE_TEST_PASSWORD_B }}
       CI: 'true'
     steps:
       - name: Require isolated test-account credentials
+        env:
+          BATTLE_TEST_EMAIL_A: ${{ secrets.BATTLE_TEST_EMAIL_A }}
+          BATTLE_TEST_PASSWORD_A: ${{ secrets.BATTLE_TEST_PASSWORD_A }}
+          BATTLE_TEST_EMAIL_B: ${{ secrets.BATTLE_TEST_EMAIL_B }}
+          BATTLE_TEST_PASSWORD_B: ${{ secrets.BATTLE_TEST_PASSWORD_B }}
         shell: bash
         run: |
           if [[ -z "$BATTLE_TEST_EMAIL_A" || -z "$BATTLE_TEST_PASSWORD_A" || -z "$BATTLE_TEST_EMAIL_B" || -z "$BATTLE_TEST_PASSWORD_B" || "$BATTLE_TEST_EMAIL_A" == "$BATTLE_TEST_EMAIL_B" ]]; then
@@ -34,4 +35,9 @@ jobs:
       - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
       - run: npx playwright install --with-deps chromium
       - name: Verify real authenticated account saving
+        env:
+          BATTLE_TEST_EMAIL_A: ${{ secrets.BATTLE_TEST_EMAIL_A }}
+          BATTLE_TEST_PASSWORD_A: ${{ secrets.BATTLE_TEST_PASSWORD_A }}
+          BATTLE_TEST_EMAIL_B: ${{ secrets.BATTLE_TEST_EMAIL_B }}
+          BATTLE_TEST_PASSWORD_B: ${{ secrets.BATTLE_TEST_PASSWORD_B }}
         run: npx playwright test tests/authenticated-battle.spec.cjs --workers=1 --retries=0 --reporter=dot
