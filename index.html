@@ -2244,7 +2244,8 @@ summary{transition:color .15s ease}summary:hover{color:#e8fff5}
       return `${get('year')}${get('month')}${get('day')}`;
     }
     async function loadYesterdayGames() {
-      const day = new Date(); day.setDate(day.getDate()-1);
+      const today = dateKeyET(new Date());
+      const day = new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(4,6))-1,Number(today.slice(6,8))-1,12));
       const dateKey = dateKeyET(day);
       const readable = day.toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric'});
       const container = document.getElementById('yesterday-games-container');
@@ -2256,7 +2257,7 @@ summary{transition:color .15s ease}summary:hover{color:#e8fff5}
         const response = await fetch(`/api/nba-games?date=${dateKey}`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`NBA data endpoint returned HTTP ${response.status}`);
         const payload = await response.json();
-        if (!payload || !Array.isArray(payload.games) || !payload.games.length) throw new Error(payload?.error || `No completed games returned for ${dateKey}`);
+        if (!payload || !Array.isArray(payload.games)) throw new Error(payload?.error || `No completed games returned for ${dateKey}`);
         yesterdayGames = payload.games.map((g, idx) => ({
           ...g,
           id: `live-game-${idx}`,
@@ -2264,10 +2265,11 @@ summary{transition:color .15s ease}summary:hover{color:#e8fff5}
         }));
         yesterdayGames.forEach(g => { g.mvp = g.box[0] || null; g.mvpLine = g.mvp ? `${g.mvp.pts} PTS, ${g.mvp.reb} REB, ${g.mvp.ast} AST, ${g.mvp.stl} STL, ${g.mvp.blk} BLK` : 'Box score unavailable'; });
         renderYesterdayGames();
-        updateDailyBestFromGames();
+        if (!payload.partial) updateDailyBestFromGames();
+        else if(container) container.insertAdjacentHTML('afterbegin','<div class="col-span-full text-center text-amber-600 text-xs py-2">Some box scores are temporarily unavailable. Daily MVP will update when all box scores are available. <button class="underline" onclick="loadYesterdayGames()">Retry</button></div>');
       } catch(err) {
         console.error('2026-27 game feed failed',err);
-        if (container) container.innerHTML = `<div class="col-span-full text-center text-rose-500 py-6">Game data couldn't be loaded. Check that the Vercel <code>/api/nba-games</code> endpoint has been added and deployed. <button onclick="loadYesterdayGames()" class="underline ml-1">Try again</button><div class="mt-2"><a class="text-emerald-500 underline" target="_blank" rel="noopener" href="https://www.basketball-reference.com/boxscores/index.fcgi?month=${day.getMonth()+1}&day=${day.getDate()}&year=${day.getFullYear()}">Open Basketball-Reference results for ${readable}</a></div></div>`;
+        if (container) container.innerHTML = `<div class="col-span-full text-center text-rose-500 py-6">NBA game data is temporarily unavailable. <button onclick="loadYesterdayGames()" class="underline ml-1">Try again</button><div class="mt-2"><a class="text-emerald-500 underline" target="_blank" rel="noopener" href="https://www.basketball-reference.com/boxscores/index.fcgi?month=${day.getMonth()+1}&day=${day.getDate()}&year=${day.getFullYear()}">Open Basketball-Reference results for ${readable}</a></div></div>`;
       }
     }
     function updateDailyBestFromGames() {
