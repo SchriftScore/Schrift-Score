@@ -258,11 +258,12 @@ function buildEndless(){
   if(!candidates.length)throw new Error('Could not build a decisive matchup.');
   candidates.sort((x,y)=>x.ease-y.ease);
   // Higher percentile means an easier, more obvious matchup. Rookie gets harder over time;
-  // All-Star increases the hard-matchup share by 25% relative to Rookie's percentile distance from the easiest end.
+  // All-Star targets an ease score of Rookie / 1.25 (20% smaller gap).
   const progress=i/99;
   const rookieEasyPercentile=0.92-progress*0.58;
-  const easyPercentile=difficulty==='rookie'?rookieEasyPercentile:Math.max(0,1-(1-rookieEasyPercentile)*1.25);
-  const index=Math.max(0,Math.min(candidates.length-1,Math.floor(easyPercentile*(candidates.length-1))));
+  const rookieIndex=Math.floor(rookieEasyPercentile*(candidates.length-1));
+  const targetEase=candidates[rookieIndex].ease/(difficulty==='allstar'?1.25:1);
+  const index=difficulty==='rookie'?rookieIndex:candidates.reduce((best,c,j)=>Math.abs(c.ease-targetEase)<Math.abs(candidates[best].ease-targetEase)?j:best,0);
   const pick=candidates[index];
   const wins=(p,q)=>cats.filter(k=>Number(p[k])>Number(q[k])+0.000001).length;roundCategories.push(...cats);out.push(...((wins(pick.a,pick.b)>wins(pick.b,pick.a))===sides[i]?[pick.a,pick.b]:[pick.b,pick.a]));
  }
@@ -270,8 +271,7 @@ function buildEndless(){
 }
 function buildDaily(){
  const rookie=[.02,.08,.04,.15,.10,.25,.19,.36,.30,.48,.42,.59,.53,.70,.64,.80,.74,.89,.84,.97];
- const allStar=[.18,.25,.21,.34,.29,.42,.37,.49,.44,.56,.52,.64,.60,.72,.68,.81,.77,.89,.85,.97];
- const targets=difficulty==='rookie'?rookie:allStar;
+ const targets=rookie;
  const categoryOrder=shuffle(DAILY_CATEGORIES,hash('SCHRIFT-SCORE-DAILY-STATS|'+todayKey()));
  roundCategories=Array.from({length:20},(_,i)=>categoryOrder[i%categoryOrder.length]);
  const sequenceOut=[],usedPairs=new Set();const sides=shuffle(Array.from({length:20},(_,i)=>i<10),hash('DAILY-SIDES|'+todayKey()+'|'+difficulty));
@@ -283,7 +283,9 @@ function buildDaily(){
    pairs.push({a,b,gap:Math.abs(av-bv)/Math.max(Math.abs(av),Math.abs(bv),1),key:[a.name,b.name].sort().join('|')});
   }
   pairs.sort((x,y)=>y.gap-x.gap||(hash(seed+x.key)-hash(seed+y.key)));
-  const percentile=targets[r],center=Math.min(pairs.length-1,Math.floor(percentile*(pairs.length-1)));
+  const percentile=targets[r],rookieIndex=Math.min(pairs.length-1,Math.floor(percentile*(pairs.length-1)));
+  const targetGap=pairs[rookieIndex]?.gap/(difficulty==='allstar'?1.25:1);
+  const center=difficulty==='rookie'?rookieIndex:pairs.reduce((best,p,j)=>Math.abs(p.gap-targetGap)<Math.abs(pairs[best].gap-targetGap)?j:best,0);
   let pick=null;
   for(let distance=0;distance<pairs.length&&!pick;distance++){
    const candidates=distance===0?[pairs[center]]:[pairs[Math.max(0,center-distance)],pairs[Math.min(pairs.length-1,center+distance)]];
