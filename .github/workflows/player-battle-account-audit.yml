@@ -1,0 +1,37 @@
+name: Player Battle account audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: player-battle-account-audit
+  cancel-in-progress: false
+jobs:
+  authenticated-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: battle-test
+    env:
+      BATTLE_TEST_EMAIL_A: ${{ secrets.BATTLE_TEST_EMAIL_A }}
+      BATTLE_TEST_PASSWORD_A: ${{ secrets.BATTLE_TEST_PASSWORD_A }}
+      BATTLE_TEST_EMAIL_B: ${{ secrets.BATTLE_TEST_EMAIL_B }}
+      BATTLE_TEST_PASSWORD_B: ${{ secrets.BATTLE_TEST_PASSWORD_B }}
+      CI: 'true'
+    steps:
+      - name: Require isolated test-account credentials
+        shell: bash
+        run: |
+          if [[ -z "$BATTLE_TEST_EMAIL_A" || -z "$BATTLE_TEST_PASSWORD_A" || -z "$BATTLE_TEST_EMAIL_B" || -z "$BATTLE_TEST_PASSWORD_B" || "$BATTLE_TEST_EMAIL_A" == "$BATTLE_TEST_EMAIL_B" ]]; then
+            echo "::error::Configure two distinct dedicated test accounts in the battle-test environment. Never use a personal account."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Verify real authenticated account saving
+        run: npx playwright test tests/authenticated-battle.spec.cjs --workers=1 --retries=0 --reporter=dot
