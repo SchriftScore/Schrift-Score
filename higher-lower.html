@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Player Battle | NBA Schrift Score</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
@@ -73,6 +73,31 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
  button,a,select{touch-action:manipulation}
 }
 @media(hover:none){.player-card:hover:not(:disabled){transform:none;box-shadow:none;border-color:#2a3c59}.variation-card:hover{border-color:#2a3c59;background:#0c111d}}
+@media(max-width:640px){
+ header>div{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+ #difficulty{font-size:16px;min-height:44px}
+ #battle-menu .variation-card{min-height:64px}
+ body.mobile-playing .grid-glow,body.mobile-playing #battle-menu{display:none}
+ body.mobile-playing #mobile-menu{display:block}
+ body.mobile-playing #game{margin-top:10px}
+ body.mobile-playing #game>div:first-child{margin-bottom:8px}
+ body.mobile-playing #game .player-card{min-width:0}
+ body.mobile-playing #game .grid-cols-2{gap:8px}
+ body.mobile-playing #game .player-card .h-36{height:clamp(76px,14vh,112px)}
+ body.mobile-playing .player-photo{height:100%;width:100%}
+ body.mobile-playing #game .player-card .mt-auto{padding-top:8px}
+ body.mobile-playing #game #stats-a,body.mobile-playing #game #stats-b{margin-top:6px}
+ body.mobile-playing #game #stats-a:empty,body.mobile-playing #game #stats-b:empty{display:none}
+ body.mobile-playing #game #choice-prompt{font-size:14px}
+ body.mobile-playing #game #choice-prompt.parent{margin-top:8px}
+ body.mobile-playing #game-over .stat-chip{min-width:0;padding:7px 4px}
+ body.mobile-playing #game-over .pill{font-size:9px;letter-spacing:.04em}
+ body.mobile-playing #game-over a,body.mobile-playing #game-over button{flex:1 1 100%;min-height:44px}
+ #question{font-size:11px;line-height:1.4}
+ #feedback-detail{overflow-wrap:anywhere}
+ #game .player-card:disabled{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){button,.reveal,.timer-low{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body class="min-h-screen">
@@ -89,6 +114,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
   <p class="text-sm sm:text-base text-slate-400 mt-3 max-w-xl mx-auto">Know the players. Know the numbers. Prove it.</p>
  </section>
  <section class="max-w-5xl mx-auto -mt-1">
+ <div id="battle-menu">
   <div class="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="pill text-emerald-300">DAILY 20</div><div class="font-black text-white mt-1">20 matchups. One shared challenge. Every day.</div></div><button id="daily-button" type="button" class="w-full sm:w-auto shrink-0 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950">PLAY DAILY 20 →</button></div>
   <div class="grid sm:grid-cols-2 gap-2 mt-3">
    <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2"><span class="pill text-slate-500 block mb-1">CATEGORY · ROTATES EVERY ROUND</span><div id="daily-category" class="text-sm font-black text-white">A different stat each round</div></div>
@@ -111,6 +137,8 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
     </div>
     <p id="stats-source" class="text-[10px] text-slate-500 mt-2">Your stats are available while signed in.</p>
    </section>
+  </div>
+  <button id="mobile-menu" type="button" class="hidden w-full rounded-lg border border-court-border text-slate-300 font-bold text-sm py-3 mt-2">← GAME OPTIONS</button>
   <div class="rounded-xl bg-court-900 border border-court-border px-3 py-2 mt-2 flex items-center justify-between"><div><span class="pill text-slate-500 block mb-1">PERSONAL BEST · THIS DIFFICULTY</span><span id="personal-best" class="font-mono font-black text-xl text-amber-300">0</span></div><span class="text-2xl">🏆</span></div>
   <div class="grid grid-cols-3 gap-2 mt-3">
    <div class="rounded-xl border border-court-border bg-court-900 p-3 text-center"><div class="pill text-slate-500">SCORE</div><div id="score-count" class="font-mono font-black text-2xl text-white mt-1">0</div></div>
@@ -163,6 +191,7 @@ button{transition:transform .15s,background .15s,border-color .15s,box-shadow .1
 <script>
 const $=id=>document.getElementById(id);
 const STORE='schriftPlayerBattle.v2';
+$('mobile-menu').addEventListener('click',()=>{document.body.classList.remove('mobile-playing');window.scrollTo(0,0)});
 const CATEGORIES={total:{label:'SCHRIFT SCORE',question:'Who has the higher Schrift Score?',digits:2},ppg:{label:'POINTS PER GAME',question:'Who scores more points per game?',digits:1},rpg:{label:'REBOUNDS PER GAME',question:'Who grabs more rebounds per game?',digits:1},apg:{label:'ASSISTS PER GAME',question:'Who averages more assists per game?',digits:1},spg:{label:'STEALS PER GAME',question:'Who averages more steals per game?',digits:1},bpg:{label:'BLOCKS PER GAME',question:'Who averages more blocks per game?',digits:1}};
 let players=[],mode='daily',endlessVariation='classic',category='total',difficulty='rookie',sequence=[],roundCategories=[],round=0,score=0,correct=0,streak=0,bestStreak=0,lives=3,answered=false,currentA=null,currentB=null,timer=60,timerId=null,advanceTimer=null,finished=false,history=[],signedInUser=null,accountStats=null,accountDailyRun=null;
 let records={};
@@ -329,10 +358,12 @@ async function startMode(nextMode='daily',variation='classic'){
  if(mode==='endless'&&endlessVariation==='time'){timer=45;$('timer-label').classList.remove('hidden');$('timer-label').textContent='00:45';timerId=setInterval(()=>{timer--; $('timer-label').textContent='00:'+String(Math.max(timer,0)).padStart(2,'0');if(timer<=10)$('timer-label').classList.add('timer-low');if(timer<=0){stopTimer();finish('timeUp')}},1000)}
  if(sequence.length<(mode==='daily'?40:200)){showError('There are not enough qualified players to build today’s 20 matchups.');return}
  currentA=sequence[0];currentB=sequence[1];
+ document.body.classList.add("mobile-playing");
  renderRound();
+ if(matchMedia("(max-width:640px)").matches)window.scrollTo(0,0);
 
 }
-function showError(message){$('loading').classList.add('hidden');$('game').classList.add('hidden');$('error').classList.remove('hidden');$('error-detail').textContent=message}
+function showError(message){document.body.classList.remove('mobile-playing');$('loading').classList.add('hidden');$('game').classList.add('hidden');$('error').classList.remove('hidden');$('error-detail').textContent=message}
 async function loadPlayers(){
  $('loading').classList.remove('hidden');$('error').classList.add('hidden');$('game').classList.add('hidden');
  try{
@@ -413,7 +444,7 @@ async function loadAccountStats(){
  }catch(e){signedInUser=null;renderPlayerStats();$('save-status').textContent='Account save status unavailable. Sign in to view your Player Battle stats.';}
 }
 function hasPlayedDaily(){const local=records.dailyRuns?.[todayKey()+'_daily'];return !!(local?.completed||Number(local?.questions)>0||accountDailyRun?.completed||Number(accountDailyRun?.questions)>0||Number(accountDailyRun?.correct)>0)}
-function showDailyLocked(){
+function showDailyLocked(){document.body.classList.remove('mobile-playing');
  mode='daily';finished=true;$('loading').classList.add('hidden');$('game').classList.add('hidden');$('daily-locked').classList.remove('hidden');
  const prior=records.dailyRuns?.[todayKey()+'_daily']||accountDailyRun;
  if(prior?.completed&&prior.score!=null)$('daily-locked-detail').textContent='Your score today was '+prior.score+' points. Come back tomorrow for a new challenge, or play Endless Mode.';
