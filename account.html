@@ -46,8 +46,8 @@
         <p class="text-sm text-slate-400 mt-2">Check your inbox for a verification code sent to <strong id="verify-email" class="text-white break-all"></strong>. If your email contains a confirmation link instead, you can use that link.</p>
         <form id="verify-form" class="space-y-4 mt-5">
           <div><label for="verify-code" class="block text-sm text-slate-300 mb-2">Verification code</label>
-          <input id="verify-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" class="text-center text-3xl font-mono tracking-[.4em]" aria-describedby="verify-help">
-          <p id="verify-help" class="text-xs text-slate-400 mt-2">Type or paste the six-digit code.</p></div>
+          <input id="verify-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" required placeholder="00000000" class="text-center text-3xl font-mono tracking-[.22em]" aria-describedby="verify-help">
+          <p id="verify-help" class="text-xs text-slate-400 mt-2">Type or paste the eight-digit code from your email.</p></div>
           <button id="verify-submit" type="submit" disabled class="w-full rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold py-3">Verify email</button>
         </form>
         <div class="flex flex-wrap justify-between gap-3 mt-5">
@@ -125,7 +125,7 @@
       const seconds=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
       $('resend-code').disabled=seconds>0||resending||verifying;
       $('resend-code').textContent=seconds>0?'Resend code in '+seconds+'s':resending?'Sending…':'Resend code';
-      $('verify-submit').disabled=verifying||resending||$('verify-code').value.length!==6;
+      $('verify-submit').disabled=verifying||resending||$('verify-code').value.length!==8;
       $('change-email').disabled=verifying||resending;
       if(seconds===0&&resendTimer){clearInterval(resendTimer);resendTimer=null;}
     }
@@ -154,7 +154,7 @@
       $('verify-code').focus();
     }
     async function verifyCode(){
-      if(!verification||verifying||resending||!/^\d{6}$/.test($('verify-code').value))return;
+      if(!verification||verifying||resending||!/^\d{8}$/.test($('verify-code').value))return;
       const {email,type}=verification;
       verifying=true;$('verify-submit').textContent='Verifying…';updateVerificationControls();
       try{
@@ -170,9 +170,9 @@
       finally{verifying=false;$('verify-submit').textContent='Verify email';updateVerificationControls();}
     }
     $('verify-code').addEventListener('input',()=>{
-      $('verify-code').value=$('verify-code').value.replace(/[^0-9]/g,'').slice(0,6);
+      $('verify-code').value=$('verify-code').value.replace(/[^0-9]/g,'').slice(0,8);
       updateVerificationControls();
-      if($('verify-code').value.length===6)verifyCode();
+      if($('verify-code').value.length===8)verifyCode();
     });
     $('verify-form').addEventListener('submit',e=>{e.preventDefault();verifyCode();});
     $('resend-code').addEventListener('click',async()=>{
