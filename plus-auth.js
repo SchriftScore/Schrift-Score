@@ -20,7 +20,7 @@
     window.dispatchEvent(new CustomEvent('schrift-score-plus-status', { detail: data || { hasPlus: false } }));
   }
 
-  async function callFunction(name, body) {
+  async function callFunction(name, body, options = {}) {
     const supabase = getClient();
     const sessionResult = await supabase.auth.getSession();
     const session = sessionResult.data && sessionResult.data.session;
@@ -32,7 +32,8 @@
         apikey: SUPABASE_KEY,
         Authorization: 'Bearer ' + session.access_token
       },
-      body: JSON.stringify(body || {})
+      body: JSON.stringify(body || {}),
+      signal: options.signal
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'The account service returned an error.');
