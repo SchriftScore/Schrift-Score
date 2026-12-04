@@ -72,3 +72,59 @@ test('real account saves across independent browsers and reconnects',async({brow
   expect(await snapshot(other)).toEqual(otherBefore);
  }finally{await Promise.all(contexts.map(c=>c.close()))}
 });
+
+
+test('online private room completes ten shared rounds in independent browsers',async({browser})=>{
+ test.setTimeout(240000);
+ const contexts=[];
+ async function open(email,password){
+  const ctx=await browser.newContext();contexts.push(ctx);
+  const page=await ctx.newPage();
+  await page.goto(base+'/account.html',{waitUntil:'domcontentloaded'});
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(password);
+  await page.locator('#auth-submit').click();
+  await expect(page.locator('#account-panel')).toBeVisible({timeout:30000});
+  await page.goto(base+'/player-battle-online.html',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('#lobby')).toBeVisible({timeout:30000});
+  return page;
+ }
+ try{
+  const [a,b]=await Promise.all([
+   open(process.env.BATTLE_TEST_EMAIL_A,process.env.BATTLE_TEST_PASSWORD_A),
+   open(process.env.BATTLE_TEST_EMAIL_B,process.env.BATTLE_TEST_PASSWORD_B)
+  ]);
+  await a.locator('#create').click();
+  await expect(a.locator('#waiting')).toBeVisible({timeout:45000});
+  const code=await a.locator('#room-code').textContent();
+  expect(code).toMatch(/^[A-F0-9]{12}$/);
+  await b.locator('#room-input').fill(code);
+  await b.locator('#join').click();
+  await Promise.all([a,b].map(p=>expect(p.locator('#battle')).toBeVisible({timeout:30000})));
+  for(let round=1;round<=10;round++){
+   await Promise.all([a,b].map(p=>expect(p.locator('#round-label')).toHaveText('ROUND '+round+' / 10',{timeout:30000})));
+   await expect(a.locator('#question')).toHaveText(await b.locator('#question').textContent());
+   await expect(a.locator('#name-a')).toHaveText(await b.locator('#name-a').textContent());
+   await expect(a.locator('#name-b')).toHaveText(await b.locator('#name-b').textContent());
+   await expect(a.locator('#value-a')).toHaveText('?');
+   await expect(b.locator('#value-b')).toHaveText('?');
+   await a.locator('#pick-a').click();
+   await expect(a.locator('#round-status')).toContainText('Answer locked');
+   if(round===1){
+    await a.reload({waitUntil:'domcontentloaded'});
+    await expect(a.locator('#round-status')).toContainText('Answer locked',{timeout:15000});
+   }
+   await b.locator('#pick-b').click();
+   await Promise.all([a,b].map(p=>expect(p.locator('#phase-label')).toHaveText('ANSWER REVEALED',{timeout:12000})));
+   const scores=await Promise.all([a,b].map(p=>p.locator('#your-score').textContent()));
+   expect(Number(scores[0])+Number(scores[1])).toBe(round);
+   await expect(a.locator('#opponent-score')).toHaveText(scores[1]);
+   await expect(b.locator('#opponent-score')).toHaveText(scores[0]);
+  }
+  await Promise.all([a,b].map(p=>expect(p.locator('#result-title')).toHaveText('DRAW',{timeout:30000})));
+  for(const p of [a,b]){
+   await expect(p.locator('#final-you')).toHaveText('5');
+   await expect(p.locator('#final-other')).toHaveText('5');
+  }
+ }finally{await Promise.all(contexts.map(c=>c.close()))}
+});
