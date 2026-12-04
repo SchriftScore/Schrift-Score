@@ -78,7 +78,7 @@ test('online private room completes ten shared rounds in independent browsers',a
  test.setTimeout(240000);
  const contexts=[];
  async function open(email,password){
-  const ctx=await browser.newContext();contexts.push(ctx);
+  const ctx=await browser.newContext(contexts.length?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1280,height:900}});contexts.push(ctx);
   const page=await ctx.newPage();
   await page.goto(base+'/account.html',{waitUntil:'domcontentloaded'});
   await page.locator('#email').fill(email);
@@ -94,6 +94,12 @@ test('online private room completes ten shared rounds in independent browsers',a
    open(process.env.BATTLE_TEST_EMAIL_A,process.env.BATTLE_TEST_PASSWORD_A),
    open(process.env.BATTLE_TEST_EMAIL_B,process.env.BATTLE_TEST_PASSWORD_B)
   ]);
+  const profile=async page=>page.evaluate(()=>window.SchriftScoreAuth.callFunction('player-battle-online',{action:'profile'}));
+  const [beforeA,beforeB]=await Promise.all([profile(a),profile(b)]);
+  const direct=await a.evaluate(async()=>{const sb=window.SchriftScoreAuth.getClient();const r=await sb.from('player_battle_online_rooms').select('questions').limit(1);return !!r.error});
+  expect(direct).toBe(true);
+  await expect(a.locator('#ranked')).toBeVisible();
+  await expect(b.locator('#casual')).toBeVisible();
   await a.locator('#create').click();
   await expect(a.locator('#waiting')).toBeVisible({timeout:45000});
   const code=await a.locator('#room-code').textContent();
@@ -126,5 +132,24 @@ test('online private room completes ten shared rounds in independent browsers',a
    await expect(p.locator('#final-you')).toHaveText('5');
    await expect(p.locator('#final-other')).toHaveText('5');
   }
+  const [drawA,drawB]=await Promise.all([profile(a),profile(b)]);
+  expect(drawA.profile.casual_draws).toBe(beforeA.profile.casual_draws+1);
+  expect(drawB.profile.casual_draws).toBe(beforeB.profile.casual_draws+1);
+  expect(drawA.profile.rating).toBe(beforeA.profile.rating);
+  await a.locator('#rematch').click();
+  await expect(a.locator('#rematch-status')).toContainText('Rematch requested',{timeout:30000});
+  await expect(b.locator('#rematch-status')).toContainText('opponent wants a rematch',{timeout:30000});
+  await b.locator('#rematch').click();
+  await Promise.all([a,b].map(p=>expect(p.locator('#battle')).toBeVisible({timeout:45000})));
+  await expect(a.locator('#round-label')).toHaveText('ROUND 1 / 10');
+  b.once('dialog',dialog=>dialog.accept());
+  await b.locator('#forfeit').click();
+  await expect(a.locator('#result-title')).toHaveText('YOU WIN!',{timeout:30000});
+  await expect(b.locator('#result-title')).toHaveText('YOU LOSE',{timeout:30000});
+  const [afterA,afterB]=await Promise.all([profile(a),profile(b)]);
+  expect(afterA.profile.casual_wins).toBe(beforeA.profile.casual_wins+1);
+  expect(afterB.profile.casual_losses).toBe(beforeB.profile.casual_losses+1);
+  expect(afterA.profile.rating).toBe(beforeA.profile.rating);
+  expect(afterB.profile.rating).toBe(beforeB.profile.rating);
  }finally{await Promise.all(contexts.map(c=>c.close()))}
 });
