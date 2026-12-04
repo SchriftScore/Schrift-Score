@@ -40,6 +40,22 @@
         <button id="forgot-password" class="text-sm text-slate-400 hover:text-white mt-4">Forgot password?</button>
         <p class="text-xs leading-relaxed text-slate-500 mt-5">Your account uses secure email authentication. Your password is managed by Supabase and is never shared with Schrift Score.</p>
       </section>
+      <section id="verify-panel" class="hidden rounded-2xl border border-slate-700 bg-slate-900/90 p-5 sm:p-7">
+        <div class="text-emerald-300 text-xs font-bold uppercase tracking-widest">One last step</div>
+        <h2 class="font-black text-2xl mt-2">Verify your email</h2>
+        <p class="text-sm text-slate-400 mt-2">Check your inbox for a verification code sent to <strong id="verify-email" class="text-white break-all"></strong>. If your email contains a confirmation link instead, you can use that link.</p>
+        <form id="verify-form" class="space-y-4 mt-5">
+          <div><label for="verify-code" class="block text-sm text-slate-300 mb-2">Verification code</label>
+          <input id="verify-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" class="text-center text-3xl font-mono tracking-[.4em]" aria-describedby="verify-help">
+          <p id="verify-help" class="text-xs text-slate-400 mt-2">Type or paste the six-digit code.</p></div>
+          <button id="verify-submit" type="submit" disabled class="w-full rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold py-3">Verify email</button>
+        </form>
+        <div class="flex flex-wrap justify-between gap-3 mt-5">
+          <button id="resend-code" type="button" class="text-sm text-emerald-300 font-bold disabled:text-slate-400">Resend code</button>
+          <button id="change-email" type="button" class="text-sm text-slate-300 hover:text-white">Back to sign in / change email</button>
+        </div>
+        <p class="text-xs text-slate-500 mt-4">Can't find the email? Check your spam folder.</p>
+      </section>
       <section id="reset-panel" class="hidden rounded-2xl border border-slate-700 bg-slate-900/90 p-5 sm:p-7">
         <h2 class="font-black text-xl">Choose a new password</h2>
         <p class="text-sm text-slate-400 mt-2 mb-5">Set a new password for your Schrift Score account.</p>
@@ -69,7 +85,7 @@
           <p class="text-xs text-slate-500 mt-3">Checkout is handled securely by Stripe. Plus turns on only after Stripe confirms the subscription.</p>
         </div>
         <details class="mt-6 border-t border-slate-800 pt-5"><summary class="cursor-pointer font-bold text-sm text-slate-300">Player Battle data recovery</summary><p class="text-xs text-slate-400 mt-3">New signed-in games save automatically. This optional recovery is only for older stats stored in this browser that belong to you. Older totals may overlap with account history.</p><button type="button" id="recover-battle-stats" class="mt-3 rounded-lg border border-slate-700 px-4 py-2 text-sm font-bold">Recover older device stats</button><p id="battle-recovery-status" class="text-xs text-slate-400 mt-2" role="status"></p></details>
-        <div id="email-confirmation" class="hidden mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">Confirm your email using the link we sent before purchasing Plus.</div>
+        <div id="email-confirmation" class="hidden mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">Verify your email before purchasing Plus.</div>
       </section>
       <div class="mt-7 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
         <h2 class="font-bold">What Plus includes</h2>
@@ -89,6 +105,7 @@
     const $ = id => document.getElementById(id);
     let mode = 'signin';
     let currentUser = null;
+    let verification=null,verifying=false,resending=false,resendUntil=0,resendTimer=null;
     const params = new URLSearchParams(location.search);
     const notice = (message, type) => {
       $('notice').textContent = message;
@@ -99,10 +116,77 @@
       $('show-signin').className = 'flex-1 rounded-xl ' + (mode==='signin'?'bg-emerald-400 text-slate-950 font-bold py-2.5':'border border-slate-700 text-slate-300 font-bold py-2.5');
       $('show-signup').className = 'flex-1 rounded-xl ' + (mode==='signup'?'bg-emerald-400 text-slate-950 font-bold py-2.5':'border border-slate-700 text-slate-300 font-bold py-2.5');
       $('confirm-password-wrap').classList.toggle('hidden',mode!=='signup');
+      $('confirm-password').required=mode==='signup';
       $('forgot-password').classList.toggle('hidden',mode!=='signin');
       $('auth-submit').textContent = mode==='signup'?'Create account':'Sign in';
       $('password').autocomplete = mode==='signup'?'new-password':'current-password';
     }
+    function updateVerificationControls(){
+      const seconds=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
+      $('resend-code').disabled=seconds>0||resending||verifying;
+      $('resend-code').textContent=seconds>0?'Resend code in '+seconds+'s':resending?'Sending…':'Resend code';
+      $('verify-submit').disabled=verifying||resending||$('verify-code').value.length!==6;
+      $('change-email').disabled=verifying||resending;
+      if(seconds===0&&resendTimer){clearInterval(resendTimer);resendTimer=null;}
+    }
+    function startCooldown(seconds=60){
+      resendUntil=Date.now()+seconds*1000;
+      if(resendTimer)clearInterval(resendTimer);
+      resendTimer=setInterval(updateVerificationControls,250);
+      updateVerificationControls();
+    }
+    function closeVerification(){
+      verification=null;
+      if(resendTimer)clearInterval(resendTimer);
+      resendTimer=null;
+      $('verify-code').value='';
+      $('verify-panel').classList.add('hidden');
+    }
+    function openVerification(email,type='signup',cooldown=60){
+      verification={email,type};
+      $('verify-email').textContent=email;
+      $('auth-panel').classList.add('hidden');
+      $('account-panel').classList.add('hidden');
+      $('verify-panel').classList.remove('hidden');
+      $('password').value='';$('confirm-password').value='';$('verify-code').value='';
+      startCooldown(cooldown);
+      notice('Check your email to finish verifying your account.','success');
+      $('verify-code').focus();
+    }
+    async function verifyCode(){
+      if(!verification||verifying||resending||!/^\d{6}$/.test($('verify-code').value))return;
+      const {email,type}=verification;
+      verifying=true;$('verify-submit').textContent='Verifying…';updateVerificationControls();
+      try{
+        const sb=window.SchriftScoreAuth.getClient();
+        const result=await sb.auth.verifyOtp({email,token:$('verify-code').value,type:type==='email_change'?'email_change':'email'});
+        if(result.error)throw result.error;
+        const user=await sb.auth.getUser();
+        if(user.error||!user.data.user||user.data.user.is_anonymous||user.data.user.email?.toLowerCase()!==email||!user.data.user.email_confirmed_at)throw new Error('Email verification is not complete. Check your confirmation email or sign in again.');
+        closeVerification();notice('Email verified. You are signed in.','success');
+        await showAccount();
+        if(params.get('next')==='checkout')await window.SchriftScoreAuth.startCheckout(params.get('plan')==='annual'?'annual':'monthly');
+      }catch(error){notice(error.message||'That code could not be verified. Try again.','error');$('verify-code').select();}
+      finally{verifying=false;$('verify-submit').textContent='Verify email';updateVerificationControls();}
+    }
+    $('verify-code').addEventListener('input',()=>{
+      $('verify-code').value=$('verify-code').value.replace(/[^0-9]/g,'').slice(0,6);
+      updateVerificationControls();
+      if($('verify-code').value.length===6)verifyCode();
+    });
+    $('verify-form').addEventListener('submit',e=>{e.preventDefault();verifyCode();});
+    $('resend-code').addEventListener('click',async()=>{
+      if(!verification||verifying||resending||Date.now()<resendUntil)return;
+      resending=true;updateVerificationControls();
+      try{
+        const sb=window.SchriftScoreAuth.getClient();
+        const result=await sb.auth.resend({type:verification.type,email:verification.email,options:{emailRedirectTo:location.origin+'/account.html'}});
+        if(result.error)throw result.error;
+        $('verify-code').value='';startCooldown();notice('A new verification email has been sent.','success');$('verify-code').focus();
+      }catch(error){notice(error.message||'Unable to resend. Try again shortly.','error');startCooldown();}
+      finally{resending=false;updateVerificationControls();}
+    });
+    $('change-email').addEventListener('click',()=>{if(verifying||resending)return;closeVerification();$('auth-panel').classList.remove('hidden');setMode('signin');$('email').focus();notice('Sign in or create an account using another email.','success');});
     async function showAccount(){
       const sb = window.SchriftScoreAuth.getClient();
       const result = await sb.auth.getUser();
@@ -115,6 +199,7 @@
         notice('You are currently using a guest Draft Room session. Create an account to keep that progress connected to your email.','success');
         return;
       }
+      closeVerification();
       $('auth-panel').classList.add('hidden');
       $('account-panel').classList.remove('hidden');
       $('account-email').textContent=currentUser.email || 'Email not confirmed';
@@ -191,11 +276,11 @@
             await showAccount();
             if(params.get('next')==='checkout') await window.SchriftScoreAuth.startCheckout(params.get('plan')==='annual'?'annual':'monthly');
           } else {
-            notice('Check your email and click the confirmation link to finish creating your account. Then return here to sign in.','success');
+            openVerification(email,existing?.is_anonymous?'email_change':'signup');
           }
         } else {
           const result=await sb.auth.signInWithPassword({email,password});
-          if(result.error) throw result.error;
+          if(result.error){if(result.error.code==='email_not_confirmed'){openVerification(email,'signup',0);return;}throw result.error;}
           notice('You are signed in.','success');
           await showAccount();
           if(params.get('next')==='checkout') await window.SchriftScoreAuth.startCheckout(params.get('plan')==='annual'?'annual':'monthly');
