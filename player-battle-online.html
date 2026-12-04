@@ -31,7 +31,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const labels={total:'Schrift Score',ppg:'points per game',rpg:'rebounds per game',apg:'assists per game',spg:'steals per game',bpg:'blocks per game'};
-let sb,user,room=null,state=null,busy=false,offset=0,storageKey=null,lastQuestion='',pollTimer=null;
+let sb,user,room=null,state=null,busy=false,offset=0,storageKey=null,lastQuestion='',pollTimer=null,pendingAction=null;
 const notice=t=>{$('notice').textContent=t||''};
 const show=id=>{for(const section of ['auth','lobby','waiting','battle','result'])$(section).hidden=section!==id};
 function remember(code){try{if(storageKey){if(code)localStorage.setItem(storageKey,code);else localStorage.removeItem(storageKey)}}catch(e){}}
@@ -60,17 +60,17 @@ function render(s){state=s;offset=Date.parse(s.server_time)-Date.now();room=s.co
  updateTime();
 }
 async function call(action,extra={}){
- if(busy)return;busy=true;let sent=Date.now();
+ if(busy){if(action!=='state'&&!pendingAction){pendingAction=[action,extra];if(action==='answer'){$('pick-a').disabled=true;$('pick-b').disabled=true}}return}busy=true;const activeUser=user?.id;
  if(action!=='state'){notice(action==='create'?'Creating room…':action==='join'?'Joining room…':action==='answer'?'Locking in answer…':'Leaving room…');$('create').disabled=true;$('join').disabled=true;if(action==='answer'){$('pick-a').disabled=true;$('pick-b').disabled=true}}
  try{
   const res=await window.SchriftScoreAuth.callFunction('player-battle-online',{action,code:room,...extra});
-  notice('');render(res);
+  if(user?.id!==activeUser)return;notice('');render(res);
  }catch(err){
-  const msg=err.message||'Connection interrupted. Reconnecting…';
+  if(user?.id!==activeUser)return;const msg=err.message||'Connection interrupted. Reconnecting…';
   if(/Room not found or expired|Room expired/.test(msg)){clearRoom()}
   notice(msg);
   if(action==='answer'&&state&&state.phase==='playing'&&!state.your_pick){$('pick-a').disabled=false;$('pick-b').disabled=false;updateTime()}
- }finally{busy=false;$('create').disabled=false;$('join').disabled=false}
+ }finally{busy=false;$('create').disabled=false;$('join').disabled=false;const next=pendingAction;pendingAction=null;if(next&&user?.id===activeUser)call(...next)}
 }
 async function initialize(){
  try{
@@ -85,7 +85,7 @@ async function initialize(){
   if(room&&/^[A-F0-9]{12}$/.test(room)){await call('state')}else room=null;
   pollTimer=setInterval(()=>{if(room&&(!state||!['finished','cancelled'].includes(state.phase)))call('state')},2000);
   setInterval(updateTime,200);
-  sb.auth.onAuthStateChange((event,session)=>{if(!session||session.user.id!==user.id){room=null;state=null;clearInterval(pollTimer);show('auth');notice('Sign in again to play online.')}});
+  sb.auth.onAuthStateChange((event,session)=>{if(!session||session.user.id!==user?.id){user=null;pendingAction=null;room=null;state=null;clearInterval(pollTimer);show('auth');notice('Sign in again to play online.')}});
  }catch(err){notice('Could not load your account. Refresh and try again.');show('auth')}
 }
 $('create').onclick=()=>call('create');
