@@ -85,7 +85,7 @@ test('online private room completes ten shared rounds in independent browsers',a
   await page.locator('#password').fill(password);
   await page.locator('#auth-submit').click();
   await expect(page.locator('#account-panel')).toBeVisible({timeout:30000});
-  await page.goto(base+'/player-battle-online.html',{waitUntil:'domcontentloaded'});
+  await page.goto(base+'/player-battle-online.html?audit=1',{waitUntil:'domcontentloaded'});
   await expect(page.locator('#lobby')).toBeVisible({timeout:30000});
   return page;
  }
@@ -94,7 +94,7 @@ test('online private room completes ten shared rounds in independent browsers',a
    open(process.env.BATTLE_TEST_EMAIL_A,process.env.BATTLE_TEST_PASSWORD_A),
    open(process.env.BATTLE_TEST_EMAIL_B,process.env.BATTLE_TEST_PASSWORD_B)
   ]);
-  const profile=async page=>page.evaluate(()=>window.SchriftScoreAuth.callFunction('player-battle-online',{action:'profile'}));
+  const profile=async page=>page.evaluate(()=>window.SchriftScoreAuth.callFunction('player-battle-online',{action:'profile',audit:true}));
   const [beforeA,beforeB]=await Promise.all([profile(a),profile(b)]);
   const direct=await a.evaluate(async()=>{const sb=window.SchriftScoreAuth.getClient();const r=await sb.from('player_battle_online_rooms').select('questions').limit(1);return !!r.error});
   expect(direct).toBe(true);
@@ -151,5 +151,90 @@ test('online private room completes ten shared rounds in independent browsers',a
   expect(afterB.profile.casual_losses).toBe(beforeB.profile.casual_losses+1);
   expect(afterA.profile.rating).toBe(beforeA.profile.rating);
   expect(afterB.profile.rating).toBe(beforeB.profile.rating);
+ }finally{await Promise.all(contexts.map(c=>c.close()))}
+});
+
+
+test('ranked and casual matchmaking, simultaneous answers and isolated ratings',async({browser})=>{
+ test.setTimeout(260000);
+ const contexts=[];
+ async function open(email,password,mobile){
+  const ctx=await browser.newContext(mobile?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1280,height:900}});contexts.push(ctx);
+  const page=await ctx.newPage();
+  await page.goto(base+'/account.html',{waitUntil:'domcontentloaded'});
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(password);
+  await page.locator('#auth-submit').click();
+  await expect(page.locator('#account-panel')).toBeVisible({timeout:30000});
+  await page.goto(base+'/player-battle-online.html?audit=1',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('#lobby')).toBeVisible({timeout:30000});
+  await expect(page.locator('#ranked')).toBeEnabled({timeout:30000});
+  return page;
+ }
+ try{
+  const [a,b]=await Promise.all([open(process.env.BATTLE_TEST_EMAIL_A,process.env.BATTLE_TEST_PASSWORD_A,false),open(process.env.BATTLE_TEST_EMAIL_B,process.env.BATTLE_TEST_PASSWORD_B,true)]);
+  const profile=(page,audit)=>page.evaluate(audit=>window.SchriftScoreAuth.callFunction('player-battle-online',{action:'profile',audit}),audit);
+  const [publicA,publicB,beforeA,beforeB]=await Promise.all([profile(a,false),profile(b,false),profile(a,true),profile(b,true)]);
+  // Public matchmaking uses the same server path, but the audit pool cannot pair with customers.
+  await Promise.all([a.locator('#ranked').click(),b.locator('#ranked').click()]);
+  await Promise.all([a,b].map(p=>expect(p.locator('#battle')).toBeVisible({timeout:45000})));
+  const code=await a.evaluate(()=>state.code);
+  expect(await b.evaluate(()=>state.code)).toBe(code);
+  let pointsA=0,pointsB=0;
+  for(let round=1;round<=10;round++){
+   await Promise.all([a,b].map(p=>expect(p.locator('#round-label')).toHaveText('ROUND '+round+' / 10',{timeout:30000})));
+   const q=await a.evaluate(()=>state.question);
+   expect(await b.evaluate(()=>state.question)).toEqual(q);
+   expect(q.correct).toBeUndefined();
+   expect(q.value_a).toBeUndefined();
+   // Independent browsers submit at the same time. Exactly one of these opposing choices scores.
+   await Promise.all([a.locator('#pick-a').click(),b.locator('#pick-b').click()]);
+   await Promise.all([a,b].map(p=>expect(p.locator('#phase-label')).toHaveText('ANSWER REVEALED',{timeout:15000})));
+   const answer=await a.evaluate(()=>state.reveal.correct);
+   pointsA+=answer==='a'?1:0;pointsB+=answer==='b'?1:0;
+   await expect(a.locator('#your-score')).toHaveText(String(pointsA));
+   await expect(b.locator('#your-score')).toHaveText(String(pointsB));
+   if(round===1){
+    // Repeated concurrent reads must preserve the match and not score a round twice.
+    const results=await a.evaluate(async code=>Promise.all(Array.from({length:4},()=>window.SchriftScoreAuth.callFunction('player-battle-online',{action:'state',code,audit:true}))),code);
+    for(const result of results){expect(result.code).toBe(code);expect(result.your_score).toBe(pointsA);}
+   }
+  }
+  await Promise.all([a,b].map(p=>expect(p.locator('#result')).toBeVisible({timeout:30000})));
+  await expect(a.locator('#final-you')).toHaveText(String(pointsA));
+  await expect(b.locator('#final-you')).toHaveText(String(pointsB));
+  const expectedA=pointsA>pointsB?1:pointsA<pointsB?0:0.5;
+  const delta=Math.round(32*(expectedA-1/(1+10**((beforeB.profile.rating-beforeA.profile.rating)/400))));
+  const [rankedA,rankedB]=await Promise.all([profile(a,true),profile(b,true)]);
+  expect(rankedA.profile.rating).toBe(Math.max(0,beforeA.profile.rating+delta));
+  expect(rankedB.profile.rating).toBe(Math.max(0,beforeB.profile.rating-delta));
+  const sum=p=>p.ranked_wins+p.ranked_losses+p.ranked_draws;
+  expect(sum(rankedA.profile)).toBe(sum(beforeA.profile)+1);
+  expect(sum(rankedB.profile)).toBe(sum(beforeB.profile)+1);
+  expect(rankedA.recent_matches[0].match_type).toBe('ranked');
+  expect(rankedA.recent_matches[0].your_score).toBe(pointsA);
+  expect(rankedA.recent_matches[0].opponent_score).toBe(pointsB);
+  expect(rankedA.leaderboard.some(row=>row.alias===rankedA.profile.alias)).toBe(true);
+  await Promise.all([a.locator('#again').click(),b.locator('#again').click()]);
+  await Promise.all([a,b].map(p=>expect(p.locator('#lobby')).toBeVisible()));
+  await a.locator('#casual').click();
+  await expect(a.locator('#waiting')).toBeVisible({timeout:45000});
+  await a.locator('#cancel').click();
+  await expect(a.locator('#lobby')).toBeVisible({timeout:30000});
+  await Promise.all([a.locator('#casual').click(),b.locator('#casual').click()]);
+  await Promise.all([a,b].map(p=>expect(p.locator('#battle')).toBeVisible({timeout:45000})));
+  await b.reload({waitUntil:'domcontentloaded'});
+  await expect(b.locator('#battle')).toBeVisible({timeout:30000});
+  b.once('dialog',d=>d.accept());
+  await b.locator('#forfeit').click();
+  await expect(a.locator('#result-title')).toHaveText('YOU WIN!',{timeout:30000});
+  await expect(b.locator('#result-title')).toHaveText('YOU LOSE',{timeout:30000});
+  const [casualA,casualB,finalPublicA,finalPublicB]=await Promise.all([profile(a,true),profile(b,true),profile(a,false),profile(b,false)]);
+  expect(casualA.profile.rating).toBe(rankedA.profile.rating);
+  expect(casualB.profile.rating).toBe(rankedB.profile.rating);
+  expect(casualA.profile.casual_wins).toBe(rankedA.profile.casual_wins+1);
+  expect(casualB.profile.casual_losses).toBe(rankedB.profile.casual_losses+1);
+  expect(finalPublicA.profile).toEqual(publicA.profile);
+  expect(finalPublicB.profile).toEqual(publicB.profile);
  }finally{await Promise.all(contexts.map(c=>c.close()))}
 });
