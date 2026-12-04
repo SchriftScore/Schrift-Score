@@ -12,12 +12,12 @@
 <div id="notice" class="notice" role="status" aria-live="polite">Connecting to your account…</div>
 <section id="auth" class="panel" hidden><h2>Sign in to play online</h2><p>Both players need a free verified Schrift Score account. Sign in, then return here to create or join a room.</p><a class="linkbutton primary" href="/account.html">Sign in / Create account</a></section>
 <section id="lobby" hidden>
-<div class="panel"><div class="tag">FIND AN OPPONENT</div><h2>Public matchmaking</h2><div class="grid"><div class="queue-card"><div class="tag">RANKED</div><p>Climb the Elo leaderboard. Every win matters.</p><button class="primary wide" id="ranked">PLAY RANKED →</button></div><div class="queue-card"><div class="tag">CASUAL</div><p>Play against anyone without risking your rating.</p><button class="wide" id="casual">PLAY CASUAL →</button></div></div><p class="small">Matchmaking searches for real players, never bots. If nobody is online, invite a friend instead.</p></div>
+<div class="panel"><div class="tag">FIND AN OPPONENT</div><h2>Public matchmaking</h2><div class="grid"><div class="queue-card"><div class="tag">RANKED</div><p>Climb the Elo leaderboard. Every win matters.</p><button class="primary wide" id="ranked">PLAY RANKED →</button></div><div class="queue-card"><div class="tag">CASUAL</div><p>Play against anyone without risking your rating.</p><button class="wide" id="casual">PLAY CASUAL →</button></div></div><p class="small">Matchmaking searches for real players, never bots. Ranked opponents can meet at most twice in 30 minutes; casual matches have no repeat-opponent limit. If nobody is online, invite a friend instead.</p></div>
 <div class="panel"><div class="tag">YOUR ONLINE CAREER</div><div id="profile-alias" class="muted"></div><div class="profile-grid"><div><div class="muted">ELO RATING</div><strong id="rating">1000</strong></div><div><div class="muted">RANKED W–L–D</div><strong id="ranked-record">0–0–0</strong></div><div><div class="muted">CASUAL W–L–D</div><strong id="casual-record">0–0–0</strong></div></div><div id="profile-status" class="small muted" role="status"></div></div>
 <div class="grid"><div class="panel"><div class="tag">HOST A GAME</div><h2>Create room</h2><p>Share your unique code or invite link with a friend.</p><button class="primary wide" id="create">CREATE ROOM →</button></div>
 <div class="panel"><div class="tag">JOIN A FRIEND</div><h2>Join room</h2><form id="join-form"><label class="muted" for="room-input">12-character room code</label><input id="room-input" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="ENTER CODE" pattern="[A-Fa-f0-9]{12}" required><button class="primary wide" id="join" type="submit">JOIN ROOM →</button></form></div></div>
 <div class="panel"><h2>How to play</h2><p>10 shared matchups. Choose the player with the higher stat within 25 seconds. Each correct answer earns one point. Once both answer or time runs out, the correct answer is shown. Highest score wins; equal scores tie.</p><p class="small">Private and casual results do not affect your ranked rating. Ranked games start at 1000 Elo. Three missed rounds or 65 seconds disconnected can count as a forfeit.</p></div>
-<div class="panel"><div class="tag">TOP 25 · RANKED</div><h2>Online leaderboard</h2><div id="leaderboard" class="muted">Loading rankings…</div><p class="small">Public rankings use anonymous player handles, not email addresses.</p></div>
+<div class="panel"><div class="tag">TOP 25 · RANKED</div><h2>Online leaderboard</h2><div id="leaderboard" class="muted">Loading rankings…</div><p class="small">Public rankings use anonymous player handles, not email addresses.</p></div><div class="panel"><div class="tag">LAST 10 MATCHES</div><h2>Match history</h2><div id="match-history" class="muted">Loading history…</div></div>
 </section>
 <section id="waiting" class="panel result" hidden><div id="waiting-tag" class="tag">PRIVATE LOBBY</div><h2 id="waiting-title">Waiting for your opponent</h2><p id="waiting-detail">Send your friend this room code or invite link. The match starts as soon as they join.</p><div id="invite-tools"><span id="room-code" class="code"></span><div class="actionrow"><button id="copy-code">Copy code</button><button id="copy-link" class="primary">Copy invite link</button></div></div><p class="small">Keep this tab open. Waiting rooms expire after 10 minutes.</p><button class="wide" id="cancel">Cancel room</button></section>
 <section id="battle" class="panel" hidden>
@@ -34,16 +34,19 @@
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const auditMode=new URLSearchParams(location.search).get('audit')==='1';
+if(auditMode){const n=document.createElement('p');n.className='tag';n.textContent='ISOLATED TEST MATCHMAKING · NO PUBLIC RATING CHANGES';$('notice').before(n)}
 const labels={total:'Schrift Score',ppg:'points per game',rpg:'rebounds per game',apg:'assists per game',spg:'steals per game',bpg:'blocks per game'};
-let sb,user,room=null,state=null,busy=false,offset=0,storageKey=null,lastQuestion='',pollTimer=null,pendingAction=null,viewVersion=0;
+let sb,user,room=null,state=null,busy=false,offset=0,storageKey=null,lastQuestion='',pollTimer=null,pendingAction=null,viewVersion=0,requestController=null,currentAction=null,pollFailures=0,lastPoll=0,renderAt=0;
+async function onlineRequest(action,data={},signal){return window.SchriftScoreAuth.callFunction('player-battle-online',{action,audit:auditMode,...data},{signal})}
 const notice=t=>{$('notice').textContent=t||''};
 const show=id=>{for(const section of ['auth','lobby','waiting','battle','result'])$(section).hidden=section!==id};
 function remember(code){try{if(storageKey){if(code)localStorage.setItem(storageKey,code);else localStorage.removeItem(storageKey)}}catch(e){}}
 function clearRoom(){viewVersion++;pendingAction=null;room=null;state=null;remember(null);lastQuestion='';show('lobby');notice('');setLobbyBusy(false);loadProfile()}
 function setLobbyBusy(flag){for(const id of ['create','join','ranked','casual'])$(id).disabled=flag}
-async function loadProfile(){const uid=user?.id;if(!uid)return;try{const data=await window.SchriftScoreAuth.callFunction('player-battle-online',{action:'profile'});if(user?.id!==uid)return;const p=data.profile;$('profile-alias').textContent=p.alias||'Your player handle is assigned after your first match.';$('rating').textContent=p.rating;$('ranked-record').textContent=[p.ranked_wins,p.ranked_losses,p.ranked_draws].join('–');$('casual-record').textContent=[p.casual_wins,p.casual_losses,p.casual_draws].join('–');$('profile-status').textContent='';const board=$('leaderboard');board.replaceChildren();if(!data.leaderboard.length){board.textContent='No ranked matches yet. Be the first!';return}const table=document.createElement('table');table.className='leader-table';const header=table.createTHead().insertRow();for(const label of ['#','Player','W–L–D','Elo']){const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th)}const body=table.createTBody();data.leaderboard.forEach((x,i)=>{const row=body.insertRow();if(x.alias===p.alias)row.className='me';for(const v of [i+1,x.alias,[x.ranked_wins,x.ranked_losses,x.ranked_draws].join('–'),x.rating])row.insertCell().textContent=v});board.append(table)}catch(e){if(user?.id===uid)$('profile-status').textContent='Could not refresh rankings. Return to the lobby to retry.'}}
+async function loadProfile(){const uid=user?.id;if(!uid)return;try{const data=await onlineRequest('profile',{},AbortSignal.timeout(12000));if(user?.id!==uid)return;const p=data.profile;$('profile-alias').textContent=p.alias||'Your player handle is assigned after your first match.';$('rating').textContent=p.rating;$('ranked-record').textContent=[p.ranked_wins,p.ranked_losses,p.ranked_draws].join('–');$('casual-record').textContent=[p.casual_wins,p.casual_losses,p.casual_draws].join('–');$('profile-status').textContent='';const historyBox=$('match-history');historyBox.replaceChildren();const matches=data.recent_matches||[];if(!matches.length){historyBox.textContent='No completed matches yet.'}else{const table=document.createElement('table');table.className='leader-table';const header=table.createTHead().insertRow();for(const label of ['Mode','Result','Score','Elo']){const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th)}const body=table.createTBody();for(const m of matches){const row=body.insertRow();for(const v of [m.match_type.toUpperCase(),m.outcome.toUpperCase(),m.your_score+'–'+m.opponent_score,m.match_type==='ranked'?(m.rating_delta>0?'+':'')+m.rating_delta:'—'])row.insertCell().textContent=v}historyBox.append(table)}const board=$('leaderboard');board.replaceChildren();if(!data.leaderboard.length){board.textContent='No ranked matches yet. Be the first!';return}const table=document.createElement('table');table.className='leader-table';const header=table.createTHead().insertRow();for(const label of ['#','Player','W–L–D','Elo']){const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th)}const body=table.createTBody();data.leaderboard.forEach((x,i)=>{const row=body.insertRow();if(x.alias===p.alias)row.className='me';for(const v of [i+1,x.alias,[x.ranked_wins,x.ranked_losses,x.ranked_draws].join('–'),x.rating])row.insertCell().textContent=v});board.append(table)}catch(e){if(user?.id===uid)$('profile-status').textContent='Could not refresh rankings. Return to the lobby to retry.'}}
 function updateTime(){if(!state||!state.deadline)return;const remaining=Math.max(0,Math.ceil((Date.parse(state.deadline)-Date.now()-offset)/1000));$('timer').textContent=remaining+'s';if(state.phase==='playing'&&remaining===0){$('pick-a').disabled=true;$('pick-b').disabled=true}}
-function render(s){if(s.phase==='none'){clearRoom();return}state=s;offset=Date.parse(s.server_time)-Date.now();room=s.code;
+function render(s,rtt=0){if(s.phase==='none'){clearRoom();return}state=s;offset=Date.parse(s.server_time)-Date.now()+Math.min(500,rtt/2);renderAt=Date.now();room=s.code;
  if(s.phase==='cancelled'){clearRoom();notice('Room closed or expired. Create or join another room.');return}
  if(s.phase==='waiting'){show('waiting');const privateRoom=s.match_type==='private'||!s.match_type;$('waiting-tag').textContent=privateRoom?'PRIVATE LOBBY':s.match_type.toUpperCase()+' MATCHMAKING';$('waiting-title').textContent=privateRoom?'Waiting for your opponent':'Searching for a real opponent…';$('waiting-detail').textContent=privateRoom?'Send your friend this room code or invite link. The match starts as soon as they join.':'You are in the queue. Your match begins automatically when another player joins.';$('invite-tools').hidden=!privateRoom;$('room-code').textContent=s.code;remember(room);return}
  if(s.phase==='finished'){show('result');remember(room);$('result-title').textContent=s.winner==='tie'?'DRAW':s.winner===s.you?'YOU WIN!':'YOU LOSE';$('final-you').textContent=s.your_score;$('final-other').textContent=s.opponent_score;$('result-detail').textContent=s.forfeited?(s.forfeited===s.you?'You left the match.':'Your opponent left the match.'):'Final score after 10 matchups.';const ranked=s.match_type==='ranked';$('rating-change').hidden=!ranked;$('rating-change').textContent=(s.rating_delta>0?'+':'')+s.rating_delta+' ELO';$('rematch').hidden=ranked;$('rematch').disabled=!!s.rematch_requested;$('rematch-status').textContent=ranked?'Ranked result recorded.':s.rematch_requested?'Rematch requested. Waiting for opponent…':s.opponent_rematch?'Your opponent wants a rematch!':'';$('next-match').hidden=s.match_type==='private'||!s.match_type;return}
@@ -66,30 +69,30 @@ function render(s){if(s.phase==='none'){clearRoom();return}state=s;offset=Date.p
  updateTime();
 }
 async function call(action,extra={}){
- if(busy){if(action!=='state'&&!pendingAction){pendingAction=[action,extra];if(action==='answer'){$('pick-a').disabled=true;$('pick-b').disabled=true}}return}busy=true;const activeUser=user?.id,version=viewVersion;
+ if(busy){if(action!=='state'&&!pendingAction){pendingAction=[action,extra];if(action==='answer'){$('pick-a').disabled=true;$('pick-b').disabled=true}if(currentAction==='state')requestController?.abort()}return}busy=true;const activeUser=user?.id,version=viewVersion,started=Date.now();currentAction=action;requestController=new AbortController();const controller=requestController;const timeout=setTimeout(()=>controller.abort(),action==='create'||action==='queue'||action==='rematch'?25000:8000);
  if(action!=='state'){notice(action==='create'?'Creating room…':action==='join'?'Joining room…':action==='queue'?'Finding opponent…':action==='resume'?'Checking active matches…':action==='rematch'?'Requesting rematch…':action==='answer'?'Locking in answer…':'Leaving room…');setLobbyBusy(true);if(action==='answer'){$('pick-a').disabled=true;$('pick-b').disabled=true}}
  try{
-  const res=await window.SchriftScoreAuth.callFunction('player-battle-online',{action,code:room,...extra});
-  if(user?.id!==activeUser||version!==viewVersion)return;notice('');render(res);
+  const res=await onlineRequest(action,{code:room,...extra},controller.signal);
+  if(user?.id!==activeUser||version!==viewVersion)return;pollFailures=0;notice('');render(res,Date.now()-started);
  }catch(err){
-  if(user?.id!==activeUser||version!==viewVersion)return;const msg=err.message||'Connection interrupted. Reconnecting…';
+  if(user?.id!==activeUser||version!==viewVersion)return;if(action==='state'&&pendingAction&&controller.signal.aborted)return;pollFailures=Math.min(4,pollFailures+1);const msg=controller.signal.aborted?'Connection timed out. Reconnecting…':err.message||'Connection interrupted. Reconnecting…';
   if(/Room not found or expired|Room expired/.test(msg)){clearRoom()}
   notice(msg);
-  if(action==='answer'&&state&&state.phase==='playing'&&!state.your_pick){$('pick-a').disabled=false;$('pick-b').disabled=false;updateTime()}
- }finally{busy=false;setLobbyBusy(false);const next=pendingAction;pendingAction=null;if(next&&user?.id===activeUser)call(...next)}
+  if(action==='answer'&&state&&state.phase==='playing'&&!state.your_pick){$('pick-a').disabled=false;$('pick-b').disabled=false;updateTime()}if(['create','queue','join','rematch'].includes(action)&&controller.signal.aborted&&!pendingAction)pendingAction=['resume',{}];
+ }finally{clearTimeout(timeout);requestController=null;currentAction=null;busy=false;lastPoll=Date.now();setLobbyBusy(false);const next=pendingAction;pendingAction=null;if(next&&user?.id===activeUser)call(...next)}
 }
 async function initialize(){
  try{
   sb=window.SchriftScoreAuth.getClient();
   const res=await sb.auth.getUser();user=res.data?.user;
   if(!user||user.is_anonymous||!user.email_confirmed_at){show('auth');notice('');return}
-  storageKey='schriftOnlineRoom.'+user.id;
+  storageKey='schriftOnlineRoom.'+user.id+(auditMode?'.audit':'');
   const invite=new URLSearchParams(location.search).get('room')||'';
   if(/^[a-f0-9]{12}$/i.test(invite))$('room-input').value=invite.toUpperCase();
   show('lobby');notice('');loadProfile();
   try{room=localStorage.getItem(storageKey)}catch(e){}
   if(room&&/^[A-F0-9]{12}$/.test(room)){await call('state')}else{room=null;await call('resume')}
-  pollTimer=setInterval(()=>{if(room&&(!state||state.phase!=='cancelled')&&!(state?.phase==='finished'&&state.match_type==='ranked'))call('state')},2000);
+  pollTimer=setInterval(()=>{if(!room||busy||state?.phase==='cancelled'||(state?.phase==='finished'&&state.match_type==='ranked'))return;const delay=pollFailures?Math.min(8000,1000*2**pollFailures):document.hidden?5000:state?.phase==='finished'?3500:state?.phase==='waiting'?1800:1000;if(Date.now()-lastPoll>=delay)call('state')},250);
   setInterval(updateTime,200);
   sb.auth.onAuthStateChange((event,session)=>{if(!session||session.user.id!==user?.id){user=null;pendingAction=null;room=null;state=null;clearInterval(pollTimer);show('auth');notice('Sign in again to play online.')}});
  }catch(err){notice('Could not load your account. Refresh and try again.');show('auth')}
@@ -103,9 +106,9 @@ $('join-form').onsubmit=e=>{e.preventDefault();call('join',{code:$('room-input')
 for(const side of ['a','b'])$('pick-'+side).onclick=()=>{if(state?.phase==='playing'&&!state.your_pick&&!pendingAction)call('answer',{round:state.round-1,pick:side})};
 $('cancel').onclick=()=>call('leave');
 $('forfeit').onclick=()=>{if(confirm('Leave this match? This counts as a forfeit.'))call('leave')};
-$('again').onclick=()=>{clearRoom();history.replaceState(null,'',location.pathname)};
+$('again').onclick=()=>{clearRoom();history.replaceState(null,'',location.pathname+(auditMode?'?audit=1':''))};
 async function copy(text){try{await navigator.clipboard.writeText(text);notice('Copied! Send it to your friend.')}catch(e){notice('Copy this: '+text)}}
-$('copy-code').onclick=()=>copy(room);$('copy-link').onclick=()=>copy(location.origin+location.pathname+'?room='+room);
-window.addEventListener('online',()=>{if(room)call('state')});window.addEventListener('focus',()=>{if(room)call('state')});
+$('copy-code').onclick=()=>copy(room);$('copy-link').onclick=()=>copy(location.origin+location.pathname+'?room='+room+(auditMode?'&audit=1':''));
+window.addEventListener('online',()=>{pollFailures=0;if(room)call('state')});window.addEventListener('focus',()=>{if(room)call('state')});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room)call('state')});
 initialize();
 </script></body></html>
